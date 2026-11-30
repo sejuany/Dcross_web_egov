@@ -15,6 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.dacos.common.ApiResponse;
 import com.dacos.common.util.AuthUtil;
+import com.dacos.numplateApp.NumPlateService;
 
 import jakarta.servlet.http.HttpSession;
 
@@ -70,14 +71,7 @@ public class AttachImageController {
     }
 
     private static ResponseEntity<byte[]> imageResponse(byte[] image) {
-        MediaType type = MediaType.IMAGE_JPEG;
-        if (image.length > 4 && image[0] == (byte) 0x89 && image[1] == 0x50) {
-            type = MediaType.IMAGE_PNG;
-        } else if (image.length > 3 && image[0] == 'G' && image[1] == 'I' && image[2] == 'F') {
-            type = MediaType.IMAGE_GIF;
-        } else if (image.length > 12 && image[0] == 'R' && image[1] == 'I' && image[8] == 'W' && image[9] == 'E') {
-            type = MediaType.parseMediaType("image/webp");
-        }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(type).body(image);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .contentType(NumPlateService.imageMediaType(image)).body(image);
     }
 }

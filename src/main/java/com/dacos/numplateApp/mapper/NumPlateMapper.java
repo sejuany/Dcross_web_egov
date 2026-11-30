@@ -108,9 +108,7 @@ public interface NumPlateMapper {
     /** 상세화면에서 탈부착자 메모를 즉시 저장한다. */
     int updateInstallerMemo(Map<String, Object> request);
 
-    /** 절단된 폐번호판 사진을 등록하고 반납목록 완료 상태로 변경한다. */
-    int updateDisposedPlateImage(Map<String, Object> request);
-
+    /** 사진 파일 저장 후 반납목록 완료 상태를 갱신한다. */
     int completeDisposedPlate(Map<String, Object> request);
 
     /** 허용된 이전 상태일 때만 심사요청 상태로 변경한다. */

@@ -21,14 +21,17 @@ public class WebConfig implements WebMvcConfigurer {
     private final SessionAuthInterceptor sessionAuthInterceptor;
     private final CsrfProtectionInterceptor csrfProtectionInterceptor;
     private final NumPlateImageSessionInterceptor imageSessionInterceptor;
+    private final com.dacos.attach.AttachImageNetworkPolicy imageNetworkPolicy;
 
     public WebConfig(
             SessionAuthInterceptor sessionAuthInterceptor,
             CsrfProtectionInterceptor csrfProtectionInterceptor,
-            NumPlateImageSessionInterceptor imageSessionInterceptor) {
+            NumPlateImageSessionInterceptor imageSessionInterceptor,
+            com.dacos.attach.AttachImageNetworkPolicy imageNetworkPolicy) {
         this.sessionAuthInterceptor = sessionAuthInterceptor;
         this.csrfProtectionInterceptor = csrfProtectionInterceptor;
         this.imageSessionInterceptor = imageSessionInterceptor;
+        this.imageNetworkPolicy = imageNetworkPolicy;
     }
 
     /**
@@ -43,9 +46,6 @@ public class WebConfig implements WebMvcConfigurer {
                 .findAndAddModules()
                 .build();
     }
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.dacos.attach.AttachImageNetworkPolicy imageNetworkPolicy = new com.dacos.attach.AttachImageNetworkPolicy();
-
     @Override
     public void addInterceptors(@NonNull InterceptorRegistry registry) {
         registry.addInterceptor(imageNetworkPolicy).addPathPatterns("/api/attach/images", "/api/attach/images/**", "/numplateapp/images", "/numplate/attach-image-list");

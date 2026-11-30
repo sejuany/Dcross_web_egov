@@ -754,6 +754,10 @@
 	               THEN 'Y'
 	               ELSE 'N'
 	           END AS NUMPLATE_TYPE_SELECT_YN,
+	           CASE WHEN EXISTS (
+	               SELECT 1 FROM TM_CODE C
+	                WHERE C.GROUP_ID = 'TUSE' AND C.CODE_ID = 'PLTFX' AND C.DETAIL_NM = 'Y'
+	           ) THEN 'Y' ELSE 'N' END AS FIXED_NUMPLATE_TYPE_YN,
 	           NVL(N.NUMPLATE_GB, D.TASK_CD) AS NUMPLATE_GB,
 	           D.HOLE_YN, D.SEAL_YN,
 	           S.LINK_ID, S.GOVT_ID, B.ASSIGN_CD
@@ -805,6 +809,10 @@
 	       AND NVL(N.BUY_AMT, 0) <![CDATA[>=]]> 80000000
 	       AND N.REQ_CAR_NO IS NULL
 	       AND NVL(SUBSTR(UPPER(N.NUMPLATE_GB), 2, 1), '-') != 'G'
+	       AND (#{NUMPLATE_GB} = '2G' OR NOT EXISTS (
+	               SELECT 1 FROM TM_CODE C
+		                WHERE C.GROUP_ID = 'TUSE' AND C.CODE_ID = 'PLTFX' AND C.DETAIL_NM = 'Y'
+	           ))
 	       AND EXISTS (
 	               SELECT 1
 	                 FROM TR_CARNO_DETACH D
@@ -1512,12 +1520,6 @@
         UPDATE TR_CARNO_DETACH
            SET NUM_MEMO_TX = #{NUM_MEMO_TX},
                UPD_DATE = SYSDATE
-         WHERE SERVICE_ID = #{SERVICE_ID}
-    </update>
-
-    <update id="updateDisposedPlateImage" parameterType="map">
-        UPDATE TR_NUMPLATE_IMAGES
-           SET IMAGE5 = #{IMAGE5, jdbcType=BLOB}
          WHERE SERVICE_ID = #{SERVICE_ID}
     </update>
 

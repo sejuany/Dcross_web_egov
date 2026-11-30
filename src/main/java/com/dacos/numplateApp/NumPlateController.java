@@ -52,18 +52,18 @@ public class NumPlateController {
     private final NumPlatePushService pushService;
     private final LoginSessionPolicy loginSessionPolicy;
     private final AuthService authService;
+    private final com.dacos.attach.AttachImageNetworkPolicy imageNetworkPolicy;
 
     public NumPlateController(NumPlateService numPlateService, NumPlatePasskeyService passkeyService,
-            NumPlatePushService pushService, LoginSessionPolicy loginSessionPolicy, AuthService authService) {
+            NumPlatePushService pushService, LoginSessionPolicy loginSessionPolicy, AuthService authService,
+            com.dacos.attach.AttachImageNetworkPolicy imageNetworkPolicy) {
         this.numPlateService = numPlateService;
         this.passkeyService = passkeyService;
         this.pushService = pushService;
         this.loginSessionPolicy = loginSessionPolicy;
         this.authService = authService;
+        this.imageNetworkPolicy = imageNetworkPolicy;
     }
-
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.dacos.attach.AttachImageNetworkPolicy imageNetworkPolicy = new com.dacos.attach.AttachImageNetworkPolicy();
 
     /** 담당자 휴대폰 번호와 비밀번호를 확인하고 번호판 앱 전용 세션을 생성한다. */
     @PostMapping("/numplateapp/login")
@@ -77,11 +77,11 @@ public class NumPlateController {
         String phone = Objects.toString(request.get("phone"), "");
         UserDto user;
         if (request.containsKey("userId")) {
-            imageNetworkPolicy.requireAllowed(httpRequest);
             if (!phone.isBlank()) throw new BusinessException("로그인 정보를 확인해 주세요.", 400);
             user = authService.authenticateNumPlateImageAccount(Objects.toString(request.get("userId"), ""),
                     Objects.toString(request.get("password"), ""), httpRequest.getRemoteAddr());
             AttachImageAccess.requireAccess(user);
+            imageNetworkPolicy.requireAllowed(httpRequest, user);
         } else {
             if (!phone.isBlank() && !phone.matches("[0-9+()\\s-]+")) {
                 throw new BusinessException("휴대폰 번호를 확인해 주세요.", 401);
@@ -107,7 +107,7 @@ public class NumPlateController {
             loginSessionPolicy.invalidate(request, response, session);
             throw new BusinessException("로그인 세션이 만료되었습니다. 다시 로그인해 주세요.", 401);
         }
-        if (AttachImageAccess.isAppUser(user)) AttachImageAccess.requireAccess(user);
+        if (AttachImageAccess.isAppUser(user)) imageNetworkPolicy.requireAllowed(request, user);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(loginResponse(user, !AttachImageAccess.isAppUser(user) && passkeyService.hasRegisteredPasskey(user), session));
     }
@@ -399,8 +399,7 @@ public class NumPlateController {
         numPlateService.getProcessDetail(serviceId, user);
         try {
             byte[] image = numPlateService.getCompatibleProcessImage(serviceId, slot);
-            MediaType type = image.length > 4 && image[0] == (byte) 0x89 && image[1] == 0x50
-                    ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG;
+            MediaType type = NumPlateService.imageMediaType(image);
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(type).body(image);
         } catch (com.dacos.common.BusinessException exception) {
             if (exception.getStatusCode() != 404) throw exception;

@@ -1286,7 +1286,7 @@ public class NewcarService {
 			List<String> errors = new ArrayList<>();
 
 			boolean validLinkId = linkId.length() == 8;if (!validLinkId) errors.add("주문번호가 없습니다.");
-			if (buyAmt == null) errors.add("공급가액은 정수로 입력해 주세요.");
+			if (buyAmt == null) errors.add("공급가액은 0보다 큰 정수로 입력해 주세요.");
 			if (!amountOnly) {
 				try {
 					validateSupplyAmountRegistDate(row.get("REGIST_DATE"));
@@ -1424,7 +1424,8 @@ public class NewcarService {
 			String serviceId = Objects.toString(row.get("serviceId"), "").trim();
 			String linkId = Objects.toString(row.get("linkId"), "").trim();
 			String carIdNo = Objects.toString(row.get("carIdNo"), "").trim().toUpperCase(Locale.ROOT);
-			Long buyAmt = parseSupplyAmountValue(row.get("buyAmt"));
+			Long buyAmt = dataModification
+					? parseSupplyAmountValue(row.get("buyAmt")) : parseNonNegativeAmount(row.get("buyAmt"));
 			Long standardAmt = parseNonNegativeAmount(row.get("standardAmt"));
 			Long preregAmt = parseNonNegativeAmount(row.get("preregAmt"));
 			Long totalAmt = parseNonNegativeAmount(row.get("totalAmt"));
@@ -1825,7 +1826,7 @@ public class NewcarService {
 
 	private static Long parseSupplyAmountValue(Object value) {
 		Long amount = parseNonNegativeAmount(value);
-		return amount != null && amount >= 0 ? amount : null;
+		return amount != null && amount > 0 ? amount : null;
 	}
 
 	private static Long parseNonNegativeAmount(Object value) {
@@ -2178,7 +2179,12 @@ public class NewcarService {
 	            Objects.toString(dsService.get("BRANCH_ID"), ""));
 
 	    // 배송지주소 코드값 가져와서 넣어주기
-		String codeNm = skipExcelNumplateDelivery ? "" : dlaMap.get(row.get("SPACE_GB"));
+	    String codeNm = "";
+		
+	    if ("JEJU".equals(row.get("SPACE_GB")) || "BONSA".equals(row.get("SPACE_GB"))) {
+	    } else {
+	    	codeNm = skipExcelNumplateDelivery ? "" : dlaMap.get(row.get("SPACE_GB"));
+	    }
 
 		String address = "";
 		String detailAddress = "";

@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useNavigate, useParams } from 'react-router-dom';
 import SignatureCanvas from 'react-signature-canvas';
 import { getProcessPath } from './processNavigation';
+import { NumplateImageError, toNumplateWebp } from './numplateImageUpload';
 
 const show = (value) => value || '-';
 const visitTimes = [9, 10, 11, 13, 14, 15, 16, 17]
@@ -82,7 +83,8 @@ export default function ProcessStatus() {
       setMessage(successMessage);
       return true;
     } catch (error) {
-      setMessage(error.response?.data?.message || '요청을 처리하지 못했습니다.');
+      setMessage(error.response?.data?.message
+        || (error instanceof NumplateImageError ? error.message : '요청을 처리하지 못했습니다.'));
       return false;
     } finally {
       setWorking('');
@@ -101,14 +103,17 @@ export default function ProcessStatus() {
       setMessage('사진 촬영 전에 보조판 사용 여부를 저장해 주세요.');
       return;
     }
-    const body = new FormData();
-    body.append('file', file);
     const ok = await run(
       `image-${slot}`,
-      () => axios.post(`/api/numplateapp/process/${encodeURIComponent(serviceId)}/images/${slot}`, body),
+      async () => {
+        const body = new FormData();
+        body.append('file', await toNumplateWebp(file));
+        return axios.post(`/api/numplateapp/process/${encodeURIComponent(serviceId)}/images/${slot}`, body);
+      },
       '사진을 등록했습니다.',
     );
     if (ok) setImageVersion((value) => value + 1);
+    return ok;
   };
 
   const requestPaper = async (event) => {
@@ -159,8 +164,8 @@ export default function ProcessStatus() {
     }
     signatureRef.current.getCanvas().toBlob(async (blob) => {
       if (!blob) return setMessage('서명 이미지를 만들지 못했습니다.');
-      await uploadPhoto(6, new File([blob], 'signature.png', { type: 'image/png' }));
-      signatureRef.current?.clear();
+      const ok = await uploadPhoto(6, new File([blob], 'signature.png', { type: 'image/png' }));
+      if (ok) signatureRef.current?.clear();
     }, 'image/png');
   };
 

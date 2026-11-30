@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import { NumplateImageError, toNumplateWebp } from '../numplateapp/numplateImageUpload';
 import { Camera, ChevronLeft, ChevronRight, Expand, ImageOff, RefreshCw, Search, Upload, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import './AttachImageList.css';
@@ -59,6 +60,7 @@ function PhotoCell({ row, photo, version = 0, onOpen, onUploaded }) {
       setPreviewUrl('');
       return undefined;
     }
+    // 선택 직후에는 원본을 미리 보여주며, 업로드할 때 변환되는 WebP와 형식·용량이 다를 수 있다.
     const objectUrl = URL.createObjectURL(selectedFile);
     setPreviewUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
@@ -85,12 +87,14 @@ function PhotoCell({ row, photo, version = 0, onOpen, onUploaded }) {
     if (!selectedFile || uploading) return;
     const shouldAskSms = photo.slot === 3 && Boolean(row.CAR_NO) && row.HAS_RECEIVE_TEL === 'Y';
     const sendDriveReadySms = shouldAskSms ? window.confirm(DRIVE_READY_CONFIRM) : false;
-    const formData = new FormData();
-    formData.append('file', selectedFile);
-    formData.append('sendDriveReadySms', String(sendDriveReadySms));
     setUploading(true);
-    setStatus(null);
+    setStatus({ type: 'info', text: 'WebP 변환 중...' });
     try {
+      const webpFile = await toNumplateWebp(selectedFile);
+      const formData = new FormData();
+      formData.append('file', webpFile);
+      formData.append('sendDriveReadySms', String(sendDriveReadySms));
+      setStatus({ type: 'info', text: 'WebP 저장 중...' });
       const { data } = await axios.post(`/api/attach/images/${encodeURIComponent(row.SERVICE_ID)}/${photo.slot}`, formData);
       if (!data?.success) {
         setStatus({ type: 'error', text: data?.message || '업로드하지 못했습니다.' });
@@ -105,7 +109,8 @@ function PhotoCell({ row, photo, version = 0, onOpen, onUploaded }) {
         window.alert('업로드 및 운행 가능 문자가 전송 되었습니다.');
       }
     } catch (exception) {
-      setStatus({ type: 'error', text: exception.response?.data?.message || '업로드 중 오류가 발생했습니다.' });
+      setStatus({ type: 'error', text: exception.response?.data?.message
+        || (exception instanceof NumplateImageError ? exception.message : '사진 변환 또는 업로드 중 오류가 발생했습니다.') });
     } finally {
       setUploading(false);
     }

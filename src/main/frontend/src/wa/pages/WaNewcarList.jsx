@@ -33,7 +33,7 @@ const DIRECT_REGISTRATION_BLANK_COLUMN_KEYS = new Set([
 	// 26.09.01 자가등록건은 등록일자 대신 등록예정일자를 표시하므로 blank 처리하지 않음
     //'JUDGE_DT',
     'INSTALL_YN',
-    'LAST_DELIVERY_ADDR'
+    'DELIVERY_ADDR'
 ]);
 
 
@@ -135,7 +135,7 @@ const columns = [
     { key: 'JUDGE_DT', label: '등록일자', width: 90, minWidth: 60, sortType: 'date' },
     { key: 'INSTALL_YN', label: '배송여부', width: 90, minWidth: 60, sortType: 'date' },
     { key: 'SPACE', label: 'SPACE', width: 116, minWidth: 60 },
-    { key: 'LAST_DELIVERY_ADDR', label: '배송 주소', width: 230, minWidth: 60, className: 'wide-text' },
+    { key: 'DELIVERY_ADDR', label: '배송 주소', width: 230, minWidth: 60, className: 'wide-text' },
     { key: 'MEMBER_ID', label: '담당SP명', width: 112, minWidth: 60 },
     { key: 'RETURN_TX', label: '비고', type: 'remark', width: 190, minWidth: 60, className: 'wide-text' }
 ];
@@ -590,7 +590,7 @@ const WaNewcarList = () => {
 				
             INSTALL_YN: row.INSTALL_YN || '',
             SPACE: row.SPACE || '',
-            LAST_DELIVERY_ADDR: row.LAST_DELIVERY_ADDR || '',
+            DELIVERY_ADDR: row.DELIVERY_ADDR || '',
             MEMBER_ID: row.MEMBER_ID || '',
             RETURN_TX: row.RETURN_TX || '',
             CAR_NM: row.CAR_NM || ''
@@ -621,7 +621,7 @@ const WaNewcarList = () => {
             regDate: displayValues.JUDGE_DT,
             installYn: displayValues.INSTALL_YN,
             space: displayValues.SPACE,
-            address: displayValues.LAST_DELIVERY_ADDR,
+            address: displayValues.DELIVERY_ADDR,
             sp: displayValues.MEMBER_ID,
             remark: displayValues.RETURN_TX
         };

@@ -33,8 +33,7 @@ public class NumPlateImageController {
         numPlateService.getProcessDetail(serviceId, user);
         try {
             byte[] image = numPlateService.getCompatibleProcessImage(serviceId, slot);
-            MediaType type = image.length > 4 && image[0] == (byte) 0x89 && image[1] == 0x50
-                    ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG;
+            MediaType type = NumPlateService.imageMediaType(image);
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(type).body(image);
         } catch (BusinessException exception) {
             if (exception.getStatusCode() != 404) throw exception;

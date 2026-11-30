@@ -11,15 +11,29 @@ PC에서는 매니저 로그인 / 탈부착 관리 선택을 표시한다.
 클라이언트가 회사/신청구분/접수번호를 변경해도 서버 범위를 벗어날 수 없다.
 동일 범위를 목록, 원본 사진, 삼송 사진, 업로드에 적용한다.
 
-IP 허용은 기존 AttachImageList.do의 목록을 기본값으로 사용한다.
+IP 허용은 BITS(계정 COMPANY_ID='DC001')의 기존 조건과 그 외 회사의 TM_CODE NUMIP 설정을 사용한다.
 기존 계정 로그인, 이미지 관리 페이지 직접 접근, 조회/업로드 API 모두 검사한다.
 휴대폰 번호로 로그인하는 매니저 업무에는 이 IP 제한을 적용하지 않는다.
 
-운영 환경에서 아래 값을 필요에 맞게 설정한 뒤 서버를 재시작한다.
-  ATTACH_IMAGE_ALLOWED_IPS=106.241.185.122,221.161.230.33,220.65.183.0/24
-위 값은 형식 예시다. 지정하면 기본 목록을 대체한다.
-정확한 IPv4/IPv6 주소 및 IPv4 /24 네트워크를 지원한다.
-기본 목록에는 로컬 개발을 위한 127.0.0.1, ::1도 포함된다.
+BITS(DC001)는 NUMIP 설정과 관계없이 아래 IP만 허용한다:
+  14.6.167.61
+  220.65.183.0/24
+  27.0.238.0/24
+  211.231.103.0/24
+실제 IPv4 주소인지 검사하고 앞의 세 옥텟이 일치할 때 네트워크 범위를 허용한다.
+BITS의 로컬 루프백 주소는 허용하지 않는다.
+
+그 외 회사의 TM_CODE 설정:
+  GROUP_ID = 'NUMIP'
+  CODE_ID = 로그인 계정의 COMPANY_ID (요청 body의 회사값은 사용하지 않는다)
+  DETAIL_NM = 123.141.236.39|172.20.48.1|112.18.132.50|
+파이프(|)로 구분한 주소의 앞뒤 공백을 제거하고 IP 전체가 일치할 때 허용한다.
+마지막 파이프 및 빈 항목은 무시하고, 같은 회사의 여러 행은 하나라도 일치하면 허용한다.
+설정이 없거나 비어 있으면 차단한다. NUMIP 값의 부분 일치, CIDR(/24)는 사용하지 않는다.
+BITS 이외 회사의 로컬 테스트도 DETAIL_NM에 127.0.0.1 또는 ::1 등 실제 접속 IP를 등록해야 한다.
+DB 설정은 로그인/세션 복구/업무 요청마다 조회하므로 변경 후 서버 재시작이 필요 없다.
+로그인 전 HTML은 로그인 화면 이동을 위해 열 수 있지만, 업무 API는 세션과 회사별 IP를 검사한다.
+기존 ATTACH_IMAGE_ALLOWED_IPS 및 attach.images.allowed-ips 설정은 더 이상 사용하지 않는다.
 
 리버스 프록시를 사용하는 경우:
   ATTACH_IMAGE_TRUSTED_PROXIES=127.0.0.1,::1
@@ -31,7 +45,18 @@ X-Forwarded-For는 오른쪽부터 신뢰 프록시를 제거해 최초 비신�
 프록시 주소를 고객 허용 IP에 추가하여 모든 접속을 허용하지 않는다.
 
 application 설정 키로도 지정할 수 있다:
-  attach.images.allowed-ips
   attach.images.trusted-proxies
+
+IP 비교 로그:
+- 서버 재시작 후 [AttachImageIP] 문구로 검색한다. 콘솔/기존 catalina.out에 INFO 및 차단 WARN으로 기록한다.
+- resolve: companyId는 인증된 계정의 회사, peerIp는 실제 연결 주소, clientIp는 최종 비교 주소다.
+  forwardedFor/realIp는 전달 헤더이고 trustedProxy=false이면 헤더를 무시한다.
+  trustedProxies는 서버가 신뢰하는 프록시 목록이다.
+- NUMIP lookup/result/row: 조회한 CODE_ID, 조회 행 수, DETAIL_NM 값을 확인한다.
+- NUMIP compare: clientIp와 파이프로 나눈 allowedIp의 실제 일치 결과(matched)를 확인한다.
+- BITS compare: DC001은 기존 고정 IP/대역 조건으로 검사하며 NUMIP에 등록해도 이 분기는 사용하지 않는다.
+- DENY reason=ACCOUNT_ACCESS는 계정 권한, MISSING_COMPANY는 회사 누락, IP_NOT_ALLOWED는 IP 불일치다.
+- 비밀번호, 쿠키, 세션 ID, 요청 body 및 쿼리스트링은 출력하지 않는다.
+- Linux 예: tail -F /web/catalina.out | grep --line-buffered -F '[AttachImageIP]'
 
 운영 실제 프록시/계정/DB를 사용한 검증은 별도로 필요하다.

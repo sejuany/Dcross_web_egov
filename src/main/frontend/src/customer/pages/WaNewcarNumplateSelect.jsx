@@ -197,7 +197,8 @@ const WaNewcarNumplateSelect = () => {
 	};
 
 	const saveNumplateType = async () => {
-		if (!selectedNumplateType || !numplateTypeConfirmChecked) return;
+		if (loading || (!fixedNumplateType && (!selectedNumplateType || !numplateTypeConfirmChecked))) return;
+		const numplateGb = fixedNumplateType ? '2G' : selectedNumplateType;
 		setShowNumplateTypeConfirm(false);
 		setNumplateTypeConfirmChecked(false);
 		setLoading(true);
@@ -205,7 +206,7 @@ const WaNewcarNumplateSelect = () => {
 		try {
 			const { data: response } = await axios({
 				method: 'post', url: '/api/customer/numplate-selection/type',
-				data: { TOKEN: token, NUMPLATE_GB: selectedNumplateType }
+				data: { TOKEN: token, NUMPLATE_GB: numplateGb }
 			});
 			setData(response.result);
 			setSelectedNumplateType('');
@@ -305,6 +306,7 @@ const WaNewcarNumplateSelect = () => {
     const requiresRefundInfo = Boolean(data?.requiresRefundInfo);
     const refundBankName = data?.refundBanks?.find(bank => bank.CODE_ID === refundInfo.RT_BANK_CD)?.CODE_NM || '';
 	const requiresNumplateTypeSelection = Boolean(data?.requiresNumplateTypeSelection);
+	const fixedNumplateType = requiresNumplateTypeSelection && data?.fixedNumplateType === true;
 	const selectedNumplateTypeLabel = numplateTypeOptions.find(
 		option => option.value === selectedNumplateType
 	)?.label || '';
@@ -370,17 +372,22 @@ const WaNewcarNumplateSelect = () => {
                     <span className="numplate-heading-icon"><CarFront size={26} /></span>
                     <div className="numplate-heading-text">
 						<h3>
-							{requiresRefundInfo ? '환불정보입력' : requiresNumplateTypeSelection ? '번호판 종류 선택' : '차량 번호 선택'}
+							{requiresRefundInfo ? '환불정보입력'
+								: fixedNumplateType ? '번호판 종류 안내'
+								: requiresNumplateTypeSelection ? '번호판 종류 선택' : '차량 번호 선택'}
 							{!requiresRefundInfo && !requiresNumplateTypeSelection && savedNumplateTypeLabel
 								&& <span className="numplate-heading-type">{savedNumplateTypeLabel}</span>}
 						</h3>
 						<p>{requiresRefundInfo
                             ? '차량 등록 완료 후 환불 금액 발생 시, 해당 정보로 환불됩니다.'
+                            : fixedNumplateType ? '법인 페인트 번호판이 배송됩니다.'
                             : requiresNumplateTypeSelection
                                 ? '원하시는 번호판 종류를 먼저 선택해 주세요.'
                                 : '번호 조회 후 5분이 지나면 오늘은 다시 조회할 수 없습니다.'}</p>
 					</div>
-					{token && !requiresRefundInfo && <button type="button" className="numplate-report-btn" onClick={openErrorReport}>오류제출</button>}
+					{/* 번호판 종류 안내 단계의 오류제출은 잠시 숨긴다. 다시 표시할 때 !fixedNumplateType 조건을 제거한다. */}
+					{token && !requiresRefundInfo && !fixedNumplateType
+						&& <button type="button" className="numplate-report-btn" onClick={openErrorReport}>오류제출</button>}
                 </div>
 
                 {data && !requiresRefundInfo && (
@@ -461,6 +468,30 @@ const WaNewcarNumplateSelect = () => {
                         <p>선택한 번호가 정상적으로 등록되었습니다.<br />이제 이 창을 닫으셔도 됩니다.</p>
 						<RegistrationChecklist data={data} />
                     </div>
+				) : fixedNumplateType ? (
+					<div className="numplate-type-notice">
+						<div className="numplate-type-image-wrap">
+							<img src={corporatePaintPlate} alt="법인 페인트 번호판 예시" />
+						</div>
+						<strong className="numplate-type-name">법인 페인트</strong>
+						<div className="numplate-type-notice-text">
+							<p>
+								「자동차 등록번호판 등의 기준에 관한 고시」 개정 시행과 함께
+								<br className="numplate-type-notice-break" />{' '}
+								(신)필름 번호판 수급에 차질이 발생하여
+								<br className="numplate-type-notice-break" />{' '}
+								페인트 번호판만 제공이 가능한 점 양해 부탁드립니다.
+							</p>
+							<p className="numplate-type-notice-date">(시행일 2026.11.28)</p>
+						</div>
+						{message && <p className="numplate-customer-message" role="alert">{message}</p>}
+						<div className="customer-btn-group numplate-type-submit">
+							<button type="button" className="customer-btn customer-btn-primary"
+								data-numplate-control="TYPE_CONFIRM" disabled={loading} onClick={saveNumplateType}>
+								{loading ? '처리 중' : '확인'}
+							</button>
+						</div>
+					</div>
 				) : requiresNumplateTypeSelection ? (
 					<>
 						<div className="numplate-type-list" role="radiogroup" aria-label="번호판 종류">

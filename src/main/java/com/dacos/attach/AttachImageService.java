@@ -17,6 +17,8 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -29,6 +31,7 @@ import com.dacos.numplateApp.NumPlateService;
 
 @Service
 public class AttachImageService {
+    private static final Logger logger = LoggerFactory.getLogger(AttachImageService.class);
     private static final long ALL_IMAGES_MAX_ROWS = 1000L;
     private static final long MAX_IMAGE_BYTES = 10L * 1024 * 1024;
     private final AttachImageMapper mapper;
@@ -93,9 +96,11 @@ public class AttachImageService {
         if (!isValidServiceId(serviceId) || slot < 1 || slot > 6) {
             throw new BusinessException("잘못된 사진 요청입니다.");
         }
+        logger.info("[NumPlateImage] request serviceId={} slot={}", serviceId, slot);
         if (AttachImageAccess.isStaff(user)) {
             Map<String, Object> service = accessGuard.requireAccess(user, serviceId, ServiceAction.READ_ATTACHMENT);
             if (!Set.of("011", "030").contains(Objects.toString(service.get("WORK_CD"), ""))) {
+                logger.warn("[NumPlateImage] NOT_FOUND reason=UNSUPPORTED_WORK serviceId={} slot={}", serviceId, slot);
                 throw new BusinessException("사진을 찾을 수 없습니다.", 404);
             }
         } else {
@@ -106,7 +111,10 @@ public class AttachImageService {
                     break;
                 }
             }
-            if (!readable) throw new BusinessException("사진을 찾을 수 없습니다.", 404);
+            if (!readable) {
+                logger.warn("[NumPlateImage] NOT_FOUND reason=OUT_OF_SCOPE serviceId={} slot={}", serviceId, slot);
+                throw new BusinessException("사진을 찾을 수 없습니다.", 404);
+            }
         }
         return numPlateService.getCompatibleProcessImage(serviceId, slot);
     }

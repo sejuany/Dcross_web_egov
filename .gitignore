@@ -98,3 +98,6 @@ config/firebase-push-setup.txt
 postman/collections/DcrossPushRelay.postman_collection.json
 .gitignore
 *.spec.jsx
+src/main/frontend/scripts/webpackDevServer.test.cjs
+config/dcross-dev.env
+config/

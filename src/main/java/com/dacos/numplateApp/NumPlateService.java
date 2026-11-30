@@ -1,10 +1,6 @@
 package com.dacos.numplateApp;
 
-import java.awt.Color;
-import java.awt.Graphics2D;
-import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -32,6 +28,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -44,11 +41,9 @@ import com.dacos.numplateApp.mapper.NumPlateMapper;
 import com.dacos.util.CryptoUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 
-import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
-import javax.imageio.ImageWriteParam;
-import javax.imageio.ImageWriter;
-import javax.imageio.stream.ImageOutputStream;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 
 /**
  * 번호판 앱의 인증, 조회 범위 제한, 입력 검증과 처리 상태 변경을 담당한다.
@@ -260,27 +255,14 @@ public class NumPlateService {
                 .orElseThrow(() -> new BusinessException("반납 처리 건을 찾을 수 없습니다.", 404));
     }
 
-    /** 절단된 폐번호판 사진을 IMAGE5에 저장하면 기존 규칙대로 ETC1을 Y로 변경한다. */
+    /** 반납 사진도 WebP 경로에 저장해 옛 IMAGE5_PATH가 새 BLOB보다 우선 조회되는 것을 방지한다. */
     @Transactional
     public void uploadDisposedPlate(String serviceId, MultipartFile file, UserDto user) {
         Map<String, Object> detail = getReturnDetail(serviceId, user);
-        if (file == null || file.isEmpty()) throw new BusinessException("폐번호판 사진을 선택해 주세요.");
-        if (file.getSize() > 10 * 1024 * 1024) throw new BusinessException("사진은 10MB 이하만 업로드할 수 있습니다.");
-        byte[] image;
-        try {
-            image = file.getBytes();
-            if (ImageIO.read(new ByteArrayInputStream(image)) == null) {
-                throw new BusinessException("JPG 또는 PNG 이미지 파일만 업로드할 수 있습니다.");
-            }
-        } catch (IOException exception) {
-            throw new BusinessException("사진 파일을 읽지 못했습니다.");
-        }
-
         Map<String, Object> param = managerParam(user);
         param.put("SERVICE_ID", detail.get("SERVICE_ID"));
-        param.put("IMAGE5", image);
-        if (numPlateMapper.updateDisposedPlateImage(param) != 1
-                || numPlateMapper.completeDisposedPlate(param) != 1) {
+        saveProcessImage(Objects.toString(detail.get("SERVICE_ID"), ""), 5, file);
+        if (numPlateMapper.completeDisposedPlate(param) != 1) {
             throw new BusinessException("폐번호판 사진을 저장하지 못했습니다.", 409);
         }
     }
@@ -733,19 +715,30 @@ public class NumPlateService {
         param.put("IMAGE_FIELD", imageField(slot));
         Map<String, Object> stored = numPlateMapper.getProcessImage(param);
         String dbPath = stored == null ? "" : Objects.toString(stored.get("IMAGE_PATH"), "");
+        logger.info("[NumPlateImage] lookup serviceId={} slot={} rowFound={} imageDirectory={} dbPath=[{}]",
+                serviceId, slot, stored != null, imageDirectory, dbPath.replace('\r', '_').replace('\n', '_'));
         if (!dbPath.isBlank()) {
             Path candidate = resolveStoredImage(dbPath);
+            logger.info("[NumPlateImage] file serviceId={} slot={} resolvedPath={} regularFile={} readable={}",
+                    serviceId, slot, candidate, Files.isRegularFile(candidate), Files.isReadable(candidate));
             if (Files.isRegularFile(candidate)) {
                 try {
                     if (Files.size(candidate) > 10 * 1024 * 1024) throw new BusinessException("사진 용량이 너무 큽니다.");
-                    return Files.readAllBytes(candidate);
+                    byte[] image = Files.readAllBytes(candidate);
+                    logger.info("[NumPlateImage] READ_OK serviceId={} slot={} bytes={}", serviceId, slot, image.length);
+                    return image;
                 } catch (IOException exception) {
-                    logger.warn("[NumPlateService] 로컬 사진 읽기 실패, BLOB 또는 기존 서버로 재조회 - path: {}", candidate);
+                    logger.warn("[NumPlateImage] READ_FAILED serviceId={} slot={} path={}; trying BLOB",
+                            serviceId, slot, candidate, exception);
                 }
             }
         }
         byte[] blobImage = readStoredBlob(stored == null ? null : stored.get("IMAGE"));
-        if (blobImage != null) return blobImage;
+        if (blobImage != null) {
+            logger.info("[NumPlateImage] BLOB_OK serviceId={} slot={} bytes={}", serviceId, slot, blobImage.length);
+            return blobImage;
+        }
+        logger.warn("[NumPlateImage] NOT_FOUND reason=NO_FILE_OR_BLOB serviceId={} slot={}", serviceId, slot);
         throw new BusinessException("사진을 찾을 수 없습니다.", 404);
     }
 
@@ -789,7 +782,7 @@ public class NumPlateService {
         return getProcessDetail(serviceId, user);
     }
 
-    /** 탈부착 이미지 관리 화면(/imageSave.do 호환)에서 슬롯 1~6 사진을 저장하고 부가 상태를 반영한다. */
+    /** 이미지 관리 화면에서 변환한 WebP를 검증·저장하고 슬롯별 부가 상태를 반영한다. */
     @Transactional
     public boolean saveAttachmentImage(
             String serviceId, int slot, MultipartFile file,
@@ -857,30 +850,36 @@ public class NumPlateService {
         return target;
     }
 
+    /** 모든 신규 번호판 사진은 검증된 WebP로 저장한다. 과거 JPG/BLOB 조회는 별도로 유지한다. */
     private void saveProcessImage(String serviceId, int slot, MultipartFile file) {
         String field = imageField(slot);
         if (file == null || file.isEmpty()) throw new BusinessException("등록할 사진을 선택해 주세요.");
         if (file.getSize() > 10 * 1024 * 1024) throw new BusinessException("사진은 10MB 이하만 등록할 수 있습니다.");
         byte[] image;
         try {
-            image = compressJpeg(file.getBytes(), 0.6f);
-        } catch (IOException exception) {
-            throw new BusinessException("JPG 또는 PNG 이미지 파일만 등록할 수 있습니다.");
+            image = file.getBytes();
+            if (!isWebpImage(image)) throw new IOException("WebP required");
+            validateWebp(image); // 브라우저가 보낸 확장자나 MIME만 믿지 않고 실제 디코딩까지 확인한다.
+        } catch (IOException | RuntimeException exception) {
+            throw new BusinessException("올바른 WebP 사진으로 변환한 뒤 등록해 주세요. 화면을 새로고침하고 다시 시도해 주세요.");
         }
 
         Map<String, Object> param = new HashMap<>();
         String validatedServiceId = validateServiceId(serviceId);
-        String fileName = validatedServiceId.replace('-', '_') + "_" + slot + ".jpg";
+        // 원본 파일명 대신 접수번호와 사진 슬롯으로 이름을 고정해 같은 슬롯의 재등록 사진을 교체한다.
+        String fileName = validatedServiceId + "_" + slot + ".webp";
         Path target = imageDirectory.resolve(fileName).normalize();
         if (!imageDirectory.equals(target.getParent())) throw new BusinessException("잘못된 사진 저장 경로입니다.");
         Path temporary = null;
         try {
             Files.createDirectories(imageDirectory);
+            // 파일 쓰기가 끝난 뒤 최종 경로로 교체하기 위해 같은 폴더의 임시 파일을 사용한다.
             temporary = Files.createTempFile(imageDirectory, validatedServiceId + "_" + slot + "_", ".tmp");
             Files.write(temporary, image);
 
             param.put("SERVICE_ID", validatedServiceId);
             param.put("IMAGE_FIELD", field);
+            // 서버별 마운트 위치와 무관하게 DB에는 /upload/numplate/ 기준의 공통 경로만 저장한다.
             param.put("IMAGE_PATH", SHARED_IMAGE_PATH + fileName);
             if (numPlateMapper.upsertProcessImagePath(param) != 1) {
                 throw new BusinessException("사진을 저장하지 못했습니다.", 409);
@@ -916,7 +915,9 @@ public class NumPlateService {
             String archive = prefix.startsWith("/web/") ? "legacy-web/" : "legacy-numplate/";
             Path shared = containedImagePath(imageDirectory, archive + relative);
             // 서로 다른 서버의 같은 파일명을 덮어쓰지 않고 원래 출처별로 이전한다.
-            return Files.isRegularFile(shared) ? shared
+            boolean migrated = Files.isRegularFile(shared);
+            logger.info("[NumPlateImage] legacy sharedPath={} sharedFile={} originalRoot={}", shared, migrated, prefix);
+            return migrated ? shared
                     : containedImagePath(Path.of(prefix).toAbsolutePath().normalize(), relative);
         }
         Path shared = containedImagePath(imageDirectory, normalized);
@@ -952,38 +953,36 @@ public class NumPlateService {
         return candidate;
     }
 
-    /** 기존 앱과 같은 JPG 60% 품질로 저장해 모바일 원본 사진 용량을 줄인다. */
-    private byte[] compressJpeg(byte[] originalBytes, float quality) throws IOException {
-        BufferedImage original = ImageIO.read(new ByteArrayInputStream(originalBytes));
-        if (original == null) throw new IOException("Unsupported image");
-        if ((long) original.getWidth() * original.getHeight() > 50_000_000L) {
-            throw new IOException("Image dimensions are too large");
-        }
+    private static boolean isWebpImage(byte[] image) {
+        return image.length >= 12 && image[0] == 'R' && image[1] == 'I' && image[2] == 'F' && image[3] == 'F'
+                && image[8] == 'W' && image[9] == 'E' && image[10] == 'B' && image[11] == 'P';
+    }
 
-        BufferedImage jpeg = new BufferedImage(original.getWidth(), original.getHeight(), BufferedImage.TYPE_INT_RGB);
-        Graphics2D graphics = jpeg.createGraphics();
-        try {
-            graphics.setColor(Color.WHITE);
-            graphics.fillRect(0, 0, jpeg.getWidth(), jpeg.getHeight());
-            graphics.drawImage(original, 0, 0, null);
-        } finally {
-            graphics.dispose();
+    /** 확장자·요청 MIME만 믿지 않고 디코딩한다. 픽셀 제한은 전체 이미지 메모리 할당 전에 확인한다. */
+    private static void validateWebp(byte[] image) throws IOException {
+        try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(image))) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) throw new IOException("WebP reader not found");
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(input, true, true);
+                if (!"webp".equalsIgnoreCase(reader.getFormatName())
+                        || (long) reader.getWidth(0) * reader.getHeight(0) > 50_000_000L
+                        || reader.read(0) == null) {
+                    throw new IOException("Invalid WebP image");
+                }
+            } finally {
+                reader.dispose();
+            }
         }
+    }
 
-        Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName("jpg");
-        if (!writers.hasNext()) throw new IOException("JPG writer not found");
-        ImageWriter writer = writers.next();
-        try (ByteArrayOutputStream output = new ByteArrayOutputStream();
-             ImageOutputStream imageOutput = ImageIO.createImageOutputStream(output)) {
-            writer.setOutput(imageOutput);
-            ImageWriteParam param = writer.getDefaultWriteParam();
-            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-            param.setCompressionQuality(quality);
-            writer.write(null, new IIOImage(jpeg, null, null), param);
-            return output.toByteArray();
-        } finally {
-            writer.dispose();
-        }
+    /** 모든 사진 조회 경로에서 파일 내용과 같은 Content-Type을 반환한다. 기존 JPG/PNG/GIF도 유지한다. */
+    public static MediaType imageMediaType(byte[] image) {
+        if (isWebpImage(image)) return MediaType.parseMediaType("image/webp");
+        if (image.length > 4 && image[0] == (byte) 0x89 && image[1] == 0x50) return MediaType.IMAGE_PNG;
+        if (image.length > 3 && image[0] == 'G' && image[1] == 'I' && image[2] == 'F') return MediaType.IMAGE_GIF;
+        return MediaType.IMAGE_JPEG;
     }
 
     private static Path defaultImageDirectory() {

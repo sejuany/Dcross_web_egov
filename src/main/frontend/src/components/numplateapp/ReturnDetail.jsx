@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useNavigate, useParams } from 'react-router-dom';
+import { NumplateImageError, toNumplateWebp } from './numplateImageUpload';
 
 /** 기존 DisNumplateInfoDT.do와 songjangInput.jsp의 폐번호판 촬영·등록 화면. */
 export default function ReturnDetail() {
@@ -39,11 +40,12 @@ export default function ReturnDetail() {
     setMessage('');
     try {
       const body = new FormData();
-      body.append('file', file);
+      body.append('file', await toNumplateWebp(file));
       await axios.post(`/api/numplateapp/returns/${encodeURIComponent(serviceId)}/photo`, body);
       navigate('/numplateapp/returns', { replace: true });
     } catch (error) {
-      setMessage(error.response?.data?.message || '폐번호판 사진을 등록하지 못했습니다.');
+      setMessage(error.response?.data?.message
+        || (error instanceof NumplateImageError ? error.message : '폐번호판 사진을 등록하지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -70,7 +72,7 @@ export default function ReturnDetail() {
         {preview && <img src={preview} alt="선택한 폐번호판 미리보기" />}
         <label className="numplate-photo-button">
           {file ? '다시 촬영하기' : '사진 촬영하기'}
-          <input type="file" accept="image/jpeg,image/png" capture="environment" onChange={selectPhoto} />
+          <input type="file" accept="image/jpeg,image/png" capture="environment" disabled={loading} onChange={selectPhoto} />
         </label>
         {message && <p className="numplate-inline-message" role="alert">{message}</p>}
         <button className="numplate-primary-button" type="button" onClick={upload} disabled={loading || !file}>{loading ? '등록 중…' : '폐번호판 사진 등록'}</button>

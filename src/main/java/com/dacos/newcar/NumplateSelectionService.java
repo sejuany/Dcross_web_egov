@@ -1073,6 +1073,9 @@ public class NumplateSelectionService {
 		if (assignment.get("NUMPLATE_SELECT_TIME") != null) {
 			throw new BusinessException("번호판 조회가 시작되어 종류를 변경할 수 없습니다.");
 		}
+		if ("Y".equals(assignment.get("FIXED_NUMPLATE_TYPE_YN")) && !"2G".equals(numplateGb)) {
+			throw new BusinessException("법인 페인트 번호판만 제공됩니다. 화면을 새로고침해 주세요.");
+		}
 
 		work.put("NUMPLATE_GB", numplateGb);
 		if (common.update(work, "updateCustomerNumplateType") != 1) {
@@ -1193,9 +1196,10 @@ public class NumplateSelectionService {
 		result.put("selectionStarted", assignment.get("NUMPLATE_SELECT_TIME") != null);
 		result.put("canStart", canStart);
 		result.put("lookupFailed", false);
-		result.put("requiresNumplateTypeSelection",
-				canStart
-				&& "Y".equals(Objects.toString(assignment.get("NUMPLATE_TYPE_SELECT_YN"), "N")));
+		boolean requiresNumplateTypeSelection = canStart && "Y".equals(assignment.get("NUMPLATE_TYPE_SELECT_YN"));
+		result.put("requiresNumplateTypeSelection", requiresNumplateTypeSelection);
+		result.put("fixedNumplateType",
+				requiresNumplateTypeSelection && "Y".equals(assignment.get("FIXED_NUMPLATE_TYPE_YN")));
 		return result;
 	}
 

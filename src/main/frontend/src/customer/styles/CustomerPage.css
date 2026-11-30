@@ -32,6 +32,11 @@
 .numplate-type-name { color: #102c57; font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
 .numplate-type-check { position: absolute; top: 16px; right: 17px; color: var(--numplate-theme); fill: var(--numplate-theme-soft); }
 .numplate-type-submit { margin-top: 8px; }
+.numplate-type-notice { display: flex; flex-direction: column; align-items: center; gap: 12px; min-height: 492px; padding-top: 24px; }
+.numplate-type-notice-text { align-self: stretch; margin: 36px 0 44px; color: #1d4ed8; font-size: 15px; line-height: 1.5; text-align: center; }
+.numplate-type-notice-text > p:first-child { margin: 0; }
+.numplate-type-notice-date { margin: 6px 0 0; color: #64748b; font-weight: 500; }
+.numplate-customer-card .numplate-type-notice .numplate-type-submit { align-self: stretch; margin-top: auto; }
 .numplate-type-confirm-image { display: grid; place-items: center; margin: 4px 0 18px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; }
 .numplate-type-confirm-image img { display: block; width: 100%; max-height: 112px; object-fit: contain; }
 .numplate-customer-message { margin: 10px 0 0 0; padding: 10px 14px; color: #b91c1c; background: #fef2f2; border-radius: 8px; font-size: 14px; font-weight: 600; }
@@ -1124,7 +1129,42 @@
 /* PC에서는 기존 카드 배치를 유지한다. */
 .numplate-card-content { display: contents; }
 
+@media (max-width: 560px) and (max-height: 650px) {
+    .numplate-customer-card:has(.numplate-type-notice) .numplate-car-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 768px) {
+    .numplate-type-notice-break { display: none; }
+    .customer-layout:has(.numplate-type-notice) .customer-footer { display: none; }
+    .customer-page.numplate-customer-page:has(.numplate-type-notice) {
+        --numplate-notice-top-inset: max(12px, env(safe-area-inset-top));
+        --numplate-notice-bottom-inset: max(12px, env(safe-area-inset-bottom));
+        padding: var(--numplate-notice-top-inset) max(12px, env(safe-area-inset-right)) var(--numplate-notice-bottom-inset) max(12px, env(safe-area-inset-left));
+    }
+    .numplate-customer-card:has(.numplate-type-notice) {
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        width: 100%;
+        min-height: calc(100dvh - var(--numplate-notice-top-inset) - var(--numplate-notice-bottom-inset));
+        padding: 16px 16px 0;
+        overflow: visible;
+    }
+    .numplate-customer-card:has(.numplate-type-notice) .numplate-car-summary { margin-inline: -16px; padding-inline: 16px; }
+    .numplate-type-notice { flex: 1; min-height: 0; padding-top: 12px; gap: 8px; }
+    .numplate-type-notice .numplate-type-image-wrap { padding: 0 18px; }
+    .numplate-type-notice .numplate-type-image-wrap img { max-height: min(112px, 17dvh); }
+    .numplate-type-notice-text { margin: auto 0; }
+    .numplate-customer-card .numplate-type-notice .numplate-type-submit {
+        position: sticky;
+        bottom: var(--numplate-notice-bottom-inset);
+        margin-top: 0;
+        padding: 8px 0 12px;
+        background: #fff;
+    }
+
     body.customer-body-page:has(.numplate-selection-active) #root {
         min-height: 100dvh !important;
     }
