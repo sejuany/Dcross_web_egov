@@ -52,17 +52,14 @@ public class NumPlateController {
     private final NumPlatePushService pushService;
     private final LoginSessionPolicy loginSessionPolicy;
     private final AuthService authService;
-    private final com.dacos.attach.AttachImageNetworkPolicy imageNetworkPolicy;
 
     public NumPlateController(NumPlateService numPlateService, NumPlatePasskeyService passkeyService,
-            NumPlatePushService pushService, LoginSessionPolicy loginSessionPolicy, AuthService authService,
-            com.dacos.attach.AttachImageNetworkPolicy imageNetworkPolicy) {
+            NumPlatePushService pushService, LoginSessionPolicy loginSessionPolicy, AuthService authService) {
         this.numPlateService = numPlateService;
         this.passkeyService = passkeyService;
         this.pushService = pushService;
         this.loginSessionPolicy = loginSessionPolicy;
         this.authService = authService;
-        this.imageNetworkPolicy = imageNetworkPolicy;
     }
 
     /** 담당자 휴대폰 번호와 비밀번호를 확인하고 번호판 앱 전용 세션을 생성한다. */
@@ -81,7 +78,6 @@ public class NumPlateController {
             user = authService.authenticateNumPlateImageAccount(Objects.toString(request.get("userId"), ""),
                     Objects.toString(request.get("password"), ""), httpRequest.getRemoteAddr());
             AttachImageAccess.requireAccess(user);
-            imageNetworkPolicy.requireAllowed(httpRequest, user);
         } else {
             if (!phone.isBlank() && !phone.matches("[0-9+()\\s-]+")) {
                 throw new BusinessException("휴대폰 번호를 확인해 주세요.", 401);
@@ -107,7 +103,7 @@ public class NumPlateController {
             loginSessionPolicy.invalidate(request, response, session);
             throw new BusinessException("로그인 세션이 만료되었습니다. 다시 로그인해 주세요.", 401);
         }
-        if (AttachImageAccess.isAppUser(user)) imageNetworkPolicy.requireAllowed(request, user);
+        if (AttachImageAccess.isAppUser(user)) AttachImageAccess.requireAccess(user);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(loginResponse(user, !AttachImageAccess.isAppUser(user) && passkeyService.hasRegisteredPasskey(user), session));
     }

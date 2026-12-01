@@ -21,17 +21,17 @@ public class WebConfig implements WebMvcConfigurer {
     private final SessionAuthInterceptor sessionAuthInterceptor;
     private final CsrfProtectionInterceptor csrfProtectionInterceptor;
     private final NumPlateImageSessionInterceptor imageSessionInterceptor;
-    private final com.dacos.attach.AttachImageNetworkPolicy imageNetworkPolicy;
+    private final com.dacos.attach.AttachImageAccessInterceptor imageAccessInterceptor;
 
     public WebConfig(
             SessionAuthInterceptor sessionAuthInterceptor,
             CsrfProtectionInterceptor csrfProtectionInterceptor,
             NumPlateImageSessionInterceptor imageSessionInterceptor,
-            com.dacos.attach.AttachImageNetworkPolicy imageNetworkPolicy) {
+            com.dacos.attach.AttachImageAccessInterceptor imageAccessInterceptor) {
         this.sessionAuthInterceptor = sessionAuthInterceptor;
         this.csrfProtectionInterceptor = csrfProtectionInterceptor;
         this.imageSessionInterceptor = imageSessionInterceptor;
-        this.imageNetworkPolicy = imageNetworkPolicy;
+        this.imageAccessInterceptor = imageAccessInterceptor;
     }
 
     /**
@@ -48,7 +48,7 @@ public class WebConfig implements WebMvcConfigurer {
     }
     @Override
     public void addInterceptors(@NonNull InterceptorRegistry registry) {
-        registry.addInterceptor(imageNetworkPolicy).addPathPatterns("/api/attach/images", "/api/attach/images/**", "/numplateapp/images", "/numplate/attach-image-list");
+        registry.addInterceptor(imageAccessInterceptor).addPathPatterns("/api/attach/images", "/api/attach/images/**", "/numplateapp/images", "/numplate/attach-image-list");
         registry.addInterceptor(imageSessionInterceptor).addPathPatterns("/api/**");
         registry.addInterceptor(sessionAuthInterceptor)
                 .addPathPatterns("/api/**")

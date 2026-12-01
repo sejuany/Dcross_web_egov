@@ -1,12 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.dacos.attach.mapper.AttachImageMapper">
-    <select id="getAllowedIpDetails" resultType="string">
-        SELECT DETAIL_NM
-          FROM TM_CODE
-         WHERE GROUP_ID = 'NUMIP'
-           AND CODE_ID = #{COMPANY_ID}
-    </select>
     <sql id="accountScope">
         <if test="SCOPE_COMPANIES != null">
             AND TS.COMPANY_ID IN <foreach collection="SCOPE_COMPANIES" item="company" open="(" separator="," close=")">#{company}</foreach>
