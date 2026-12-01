@@ -71,7 +71,7 @@ const resolveUploadedEcoYn = (carName, carPackage, engine) => {
 };
 
 /** 상세 화면과 같은 기준정보와 계산기를 사용해 한 건의 반영값만 만든다. */
-export const calculateSupplyAmountRow = async (row, taxInfo, codes) => {
+export const calculateSupplyAmountRow = async (row, taxInfo, codes, applyWaStampRule = false) => {
     const detailResponse = await axios.get(`/api/newcar/detail/${encodeURIComponent(row.serviceId)}`);
     const detail = detailResponse.data?.data;
     if (!detail?.dsNewCar) throw new Error('신규등록 상세정보가 없습니다.');
@@ -142,7 +142,8 @@ export const calculateSupplyAmountRow = async (row, taxInfo, codes) => {
         dsNewCar: calculatedNewCar,
         dsPaymentList: detail.dsPaymentList || [],
         dsWorkCp: detail.dsWorkCp || {},
-        codes
+        codes,
+        waGovtId: applyWaStampRule ? detail.dsService?.GOVT_ID : undefined
     });
 
     return {
@@ -188,7 +189,9 @@ const getStatusView = (status, note = '') => {
     return <span className="wa-grid-status ready">대기중</span>;
 };
 
-const WaSupplyAmountModal = ({ open, onClose, onApplied, onTemplateDownload, onSaveStatus, selectedCount }) => {
+const WaSupplyAmountModal = ({
+    open, onClose, onApplied, onTemplateDownload, onSaveStatus, selectedCount, applyWaStampRule = false
+}) => {
     const fileInputRef = useRef(null);
     const [action, setAction] = useState('');
     const [actionError, setActionError] = useState('');
@@ -307,7 +310,7 @@ const WaSupplyAmountModal = ({ open, onClose, onApplied, onTemplateDownload, onS
             const payload = [];
             for (const row of changedRows) {
                 try {
-                    const calculated = await calculateSupplyAmountRow(row, taxInfo, codes);
+                    const calculated = await calculateSupplyAmountRow(row, taxInfo, codes, applyWaStampRule);
                     payload.push({
                         ...calculated.applyRow,
                         before: row.before,

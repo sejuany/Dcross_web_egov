@@ -568,8 +568,8 @@ public class SchedulerService {
 
             LocalDate registrationDay = toLocalDate(target.getREGIST_DATE());
             String alertContent = numplateService.buildNewcarDeadlineAlertContent(
-                companyId, target.getBRANCH_ID(), target.getCOMPANY_NM(),
-                target.getBUSINESS_DAYS_LEFT(), target.getALERT_KIND()
+                target.getCOMPANY_NM(), target.getBUSINESS_DAYS_LEFT(), target.getALERT_KIND(),
+                "Y".equals(target.getNUMPLATE_DELIVERY_YN())
             );
 
             int inserted = schedulerMapper.insertNewcarD2Alert(

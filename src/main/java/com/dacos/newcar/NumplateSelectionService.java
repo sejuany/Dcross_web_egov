@@ -159,8 +159,8 @@ public class NumplateSelectionService {
 				
 				// 알림 메세지 생성
 				String alertContent = buildNewcarDeadlineAlertContent(
-						companyId, Objects.toString(alert.get("BRANCH_ID"), ""),
-						newcarMapper.getRegistrationMailCompanyName(companyId), businessDaysLeft, alertKind);
+						newcarMapper.getRegistrationMailCompanyName(companyId), businessDaysLeft, alertKind,
+						"Y".equals(alert.get("NUMPLATE_DELIVERY_YN")));
 				
 				// 신차팀에게 알림 발송
 				int alertCount = newcarMapper.insertNewcarApplicationNumplateAlert(
@@ -208,15 +208,14 @@ public class NumplateSelectionService {
     }
 
     // 알림 메세지 생성
-	public String buildNewcarDeadlineAlertContent(String companyId, String branchId, String companyName,
-			int businessDaysLeft, String alertKind) {
+	public String buildNewcarDeadlineAlertContent(String companyName, int businessDaysLeft, String alertKind,
+			boolean numplateDelivery) {
 		String displayName = Objects.toString(companyName, "").trim();
 		if (displayName.startsWith("폴스타")) {
 			displayName = "폴스타";
 		}
 		String dDay = businessDaysLeft == 0 ? "D-day" : "D-" + businessDaysLeft;
-		String serviceBranchId = Objects.toString(branchId, "").trim();
-		if ("WA001".equals(companyId) && ("1".equals(serviceBranchId) || "10".equals(serviceBranchId))) {
+		if (numplateDelivery) {
 			dDay += " (택배)";
 		}
 		String action = switch (alertKind) {

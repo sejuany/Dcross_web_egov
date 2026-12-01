@@ -1233,7 +1233,7 @@ const WaNewcarList = () => {
                         linkId: row.LINK_ID,
                         carIdNo: row.CARID_NO,
                         buyAmt: row.BUY_AMT
-                    }, taxInfo, codes);
+                    }, taxInfo, codes, true);
                     payload.push({ ...calculated.applyRow, SERVICE_ID: row.SERVICE_ID });
                 } catch (error) {
                     const reason = error?.response?.data?.message || error?.message || '금액 계산에 실패했습니다.';
@@ -2340,6 +2340,7 @@ const WaNewcarList = () => {
 
 				)}
 				<WaSupplyAmountModal
+				    applyWaStampRule
 				    open={supplyAmountModalOpen}
 				    onClose={() => setSupplyAmountModalOpen(false)}
 				    onApplied={() => fetchNewCarList(searchFilters)}

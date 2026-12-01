@@ -43,7 +43,7 @@ import {
 // import CarInfo from './CarInfo';
 import ConfirmInfo from './ConfirmInfo';
 import NewcarInfo from './NewcarInfo';
-import { calculateTotalFromRows } from './newcarAmountCalculator';
+import { calculateTotalFromRows, hasWaDiscountedStamp } from './newcarAmountCalculator';
 import { REQUEST_STEPS, getAdjacentRequestStep, isRequestApplicant, canEditOtherBranchRequest, isDealCompany } from './requestSteps';
 import OwnerNormal from './owner/OwnerNormal';
 import OwnerLease from './owner/OwnerLease';
@@ -598,7 +598,7 @@ const WaNewcarRequest = ({
 	const loadedDetailOpenKeyRef = useRef('');
 	// 필수값 누락 시 현재 입력 화면 안에서 해당 항목을 찾기 위한 Ref
 	const requestPageRef = useRef(null);
-	// STAMP(인지세) 원래 금액 보관
+	// STAMP(증지대) 원래 금액 보관
 	// 특정 지역 조건으로 2,000원 변경 후 조건이 해제되면 기존 금액으로 복구하기 위해 사용
 	const originalStampAmtRef = useRef(null);
 
@@ -1094,7 +1094,7 @@ const WaNewcarRequest = ({
 	};
 	
 	/**
-	 * 사용본거지 주소 및 등록관청에 따라 인지세(STAMP) 금액 변경
+	 * 사용본거지 주소 및 등록관청에 따라 증지대(STAMP) 금액 변경
 	 *
 	 * - 대구광역시 + DAEGU : 2,000원
 	 * - 부산광역시 + BUSAN : 2,000원
@@ -1102,13 +1102,6 @@ const WaNewcarRequest = ({
 	 * - 그 외 : 기존 STAMP 금액 유지/복구
 	 */
 	const updateStampAmount = () => {
-
-	    // 사용본거지 주소의 첫 번째 단어 추출
-	    const firstAddress = (dsNewCar.BASE_ADDRESS || '')
-	        .trim()
-	        .split(/\s+/)[0];
-
-	    const govtId = dsService.GOVT_ID;
 
 	    // 현재 STAMP 결제정보 조회
 	    const stampItem = dsPaymentList.find(
@@ -1124,14 +1117,8 @@ const WaNewcarRequest = ({
 	        originalStampAmtRef.current = Number(stampItem.PAY_AMT || 0);
 	    }
 
-	    // 인지세 2,000원 적용 대상 여부
-	    const isStamp2000 =
-	        (firstAddress === '대구광역시' && govtId === 'DAEGU') ||
-	        (firstAddress === '부산광역시' && govtId === 'BUSAN') ||
-	        (firstAddress === '경상남도' && ['CHANG', 'HAMYA'].includes(govtId));
-
 	    // 대상이면 2,000원, 아니면 기존 금액으로 복구
-	    const stampAmt = isStamp2000
+	    const stampAmt = hasWaDiscountedStamp(dsNewCar.BASE_ADDRESS, dsService.GOVT_ID)
 	        ? 2000
 	        : originalStampAmtRef.current;
 
@@ -1194,7 +1181,7 @@ const WaNewcarRequest = ({
 				    return false;
 				}
 
-				// 사용본거지/등록관청에 따른 인지세 금액 변경
+				// 사용본거지/등록관청에 따른 증지대 금액 변경
 				updatedPaymentList = updateStampAmount();
 			}
 		}
@@ -1206,7 +1193,10 @@ const WaNewcarRequest = ({
 	        }
 	    }
 		
-		let newCarForSave = null;
+		let newCarForSave = updatedPaymentList ? {
+			...dsNewCar,
+			TOTAL_AMT: calculateTotalFromRows(updatedPaymentList, dsNewCar.CARD_YN)
+		} : null;
 		// 3 -> 4로 넘어갈 때 주소와 채권 처리방식에 맞는 채권은행 값을 저장한다.
 	    if (step === 3 && nextStep === 4) {
 			const busanBond = (

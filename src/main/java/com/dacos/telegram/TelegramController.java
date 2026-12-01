@@ -38,8 +38,9 @@ public class TelegramController {
             @RequestHeader(value = "X-Telegram-Api-Key", required = false) String suppliedKey) {
         logger.info("[Telegram] 중계 요청 수신 - 서버키설정: {}, 인증헤더있음: {}",
                 !apiKey.isBlank(), suppliedKey != null && !suppliedKey.isBlank());
+        // 설정의 ENC(...)는 주입 시 복호화하고, 헤더는 원본 API 키로 비교한다.
         if (apiKey.isBlank() || suppliedKey == null || !MessageDigest.isEqual(
-                apiKey.getBytes(StandardCharsets.UTF_8), suppliedKey.getBytes(StandardCharsets.UTF_8))) {                    
+                apiKey.getBytes(StandardCharsets.UTF_8), suppliedKey.getBytes(StandardCharsets.UTF_8))) {
             throw new BusinessException("텔레그램 API 인증에 실패했습니다.", 401);
         }
         logger.info("[Telegram] 중계 API 인증 성공");

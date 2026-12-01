@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+﻿﻿import React, { useEffect, useRef, useState } from 'react';
 import { commonPopup } from '../../utils/utils';
 import './CommonPopup.css';
 

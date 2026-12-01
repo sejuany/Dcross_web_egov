@@ -1614,14 +1614,27 @@
 	    ) ALERT_CAL ON ALERT_CAL.CALENDAR_DATE = TRUNC(TN.REGIST_DATE)
 	</sql>
 
+	<sql id="newcarNumplateDeliveryBranch">
+	    EXISTS (
+	        SELECT 1
+	          FROM TM_BRANCH B
+	          JOIN TM_CARNO_COMPANY C
+	            ON B.ASSIGN_CD = C.COMPANY_ID || C.BRANCH_ID
+	         WHERE B.COMPANY_ID = 'WA001'
+	           AND B.COMPANY_ID = TS.COMPANY_ID
+	           AND B.BRANCH_ID = TS.BRANCH_ID
+	           AND C.BRANCH_NM LIKE '%(택배)%'
+	    )
+	</sql>
+
 	<sql id="newcarDeadlineAlertKind">
 	    CASE
 	        WHEN ALERT_CAL.BUSINESS_DAYS_LEFT &lt;= 2 AND TN.PAY_ST = 'N' THEN
 	            CASE WHEN TN.REQ_CAR_NO IS NULL THEN 'BOTH' ELSE 'PAYMENT' END
 	        WHEN TN.REQ_CAR_NO IS NULL AND (
 	            ALERT_CAL.BUSINESS_DAYS_LEFT &lt;= 2
-	            OR (ALERT_CAL.BUSINESS_DAYS_LEFT &lt;= 5 AND TS.COMPANY_ID = 'WA001'
-	                AND TRIM(TS.BRANCH_ID) IN ('1', '10'))
+	            OR (ALERT_CAL.BUSINESS_DAYS_LEFT &lt;= 5
+	                AND <include refid="com.dacos.newcar.mapper.NewcarMapper.newcarNumplateDeliveryBranch"/>)
 	        ) THEN 'NUMPLATE'
 	    END
 	</sql>
@@ -1630,6 +1643,8 @@
 	    SELECT TS.SERVICE_ID, TS.BRANCH_ID, TN.REQ_CAR_NO, TN.PAY_ST,
 	           TO_CHAR(TN.REGIST_DATE, 'YYYY-MM-DD') AS REGIST_DATE,
 	           ALERT_CAL.BUSINESS_DAYS_LEFT,
+	           CASE WHEN <include refid="newcarNumplateDeliveryBranch"/>
+	                THEN 'Y' ELSE 'N' END AS NUMPLATE_DELIVERY_YN,
 	           <include refid="newcarDeadlineAlertKind"/> AS ALERT_KIND
 	      FROM TR_SERVICE TS
 	      JOIN TR_NEWCAR TN ON TN.SERVICE_ID = TS.SERVICE_ID

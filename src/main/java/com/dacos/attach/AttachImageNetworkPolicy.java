@@ -32,39 +32,39 @@ public class AttachImageNetworkPolicy implements HandlerInterceptor {
         try {
             AttachImageAccess.requireAccess(user);
         } catch (BusinessException exception) {
-            logger.warn("[AttachImageIP] DENY reason=ACCOUNT_ACCESS companyId={} status={}",
+            logger.warn("[AttachImageIP] 로그인 거부 사유=ACCOUNT_ACCESS companyId={} status={}",
                     logValue(companyId), exception.getStatusCode());
             throw exception;
         }
         if (companyId == null || companyId.isBlank()) {
-            logger.warn("[AttachImageIP] DENY reason=MISSING_COMPANY");
+            logger.warn("[AttachImageIP] 로그인 거부 사유=MISSING_COMPANY");
             throw new BusinessException("허용되지 않은 IP에서는 탈부착 이미지 관리를 이용할 수 없습니다.", 403);
         }
         String client = clientIp(request, companyId);
         if ("DC001".equals(companyId)) {
             boolean matched = ipv4(client) && ("14.6.167.61".equals(client) || client.startsWith("220.65.183.")
                     || client.startsWith("27.0.238.") || client.startsWith("211.231.103."));
-            logger.info("[AttachImageIP] BITS compare companyId={} clientIp={} rules=14.6.167.61|220.65.183.*|27.0.238.*|211.231.103.* matched={} (NUMIP not used)",
+            logger.info("[AttachImageIP] BITS IP 비교 companyId={} clientIp={} rules=14.6.167.61|220.65.183.*|27.0.238.*|211.231.103.* matched={} (NUMIP not used)",
                     logValue(companyId), logValue(client), matched);
             if (matched) return;
         } else {
-            logger.info("[AttachImageIP] NUMIP lookup GROUP_ID=NUMIP CODE_ID={}", logValue(companyId));
+            logger.info("[AttachImageIP] 코드 찾는중 GROUP_ID=NUMIP CODE_ID={}", logValue(companyId));
             var details = mapper.getAllowedIpDetails(companyId);
-            logger.info("[AttachImageIP] NUMIP result companyId={} rowCount={}", logValue(companyId), details.size());
+            logger.info("[AttachImageIP] 코드 조회결과 companyId={} rowCount={}", logValue(companyId), details.size());
             for (String detail : details) {
-                logger.info("[AttachImageIP] NUMIP row companyId={} DETAIL_NM=[{}]", logValue(companyId), logValue(detail));
+                logger.info("[AttachImageIP] 코드 리스트 companyId={} DETAIL_NM=[{}]", logValue(companyId), logValue(detail));
                 if (detail == null) continue;
                 for (String allowed : detail.split("\\|")) {
                     if (allowed.isBlank()) continue;
                     String normalized = normalizeIp(allowed.trim());
                     boolean matched = normalized.equals(client);
-                    logger.info("[AttachImageIP] NUMIP compare companyId={} clientIp={} allowedIp=[{}] matched={}",
+                    logger.info("[AttachImageIP] 코드 비교 companyId={} clientIp={} allowedIp=[{}] matched={}",
                             logValue(companyId), logValue(client), logValue(normalized), matched);
                     if (matched) return;
                 }
             }
         }
-        logger.warn("[AttachImageIP] DENY reason=IP_NOT_ALLOWED companyId={} clientIp={} source={}",
+        logger.warn("[AttachImageIP] 거부사유=IP_NOT_ALLOWED companyId={} clientIp={} source={}",
                 logValue(companyId), logValue(client), "DC001".equals(companyId) ? "BITS" : "NUMIP");
         throw new BusinessException("허용되지 않은 IP에서는 탈부착 이미지 관리를 이용할 수 없습니다.", 403);
     }

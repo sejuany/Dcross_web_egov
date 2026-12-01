@@ -38,6 +38,7 @@ public class SchedulerDto {
     private String PAY_ST;
     private int BUSINESS_DAYS_LEFT;
     private String ALERT_KIND;
+    private String NUMPLATE_DELIVERY_YN;
     private Object TOTAL_AMT;
     private String VBANK_NO;
     private String NUMPLATE_MSG_TOKEN;

@@ -221,6 +221,8 @@
                TN.REGIST_DATE,
                TN.PAY_ST,
                ALERT_CAL.BUSINESS_DAYS_LEFT,
+               CASE WHEN <include refid="com.dacos.newcar.mapper.NewcarMapper.newcarNumplateDeliveryBranch"/>
+                    THEN 'Y' ELSE 'N' END AS NUMPLATE_DELIVERY_YN,
                <include refid="com.dacos.newcar.mapper.NewcarMapper.newcarDeadlineAlertKind"/> AS ALERT_KIND
           FROM TR_SERVICE TS
           JOIN TR_NEWCAR TN

@@ -16,6 +16,13 @@
  */
 const ROUND_UNIT = 10;
 
+export const hasWaDiscountedStamp = (baseAddress, govtId) => {
+    const region = String(baseAddress ?? '').trim().split(/\s+/)[0];
+    return (region === '대구광역시' && govtId === 'DAEGU')
+        || (region === '부산광역시' && govtId === 'BUSAN')
+        || (region === '경상남도' && ['CHANG', 'HAMYA'].includes(govtId));
+};
+
 export const AUTO_APPLY_EXEMPTION_TARGET_CODES = new Set(['06', '09', '12', '13', '15']);
 export const EXEMPTION_GRADE_CODES_BY_TARGET = {
     '01': ['1', '2', '3', '4', '5', '6', '7'],
@@ -941,7 +948,8 @@ export const calculateNewcarEstimate = ({
     dsNewCar = {},
     dsPaymentList = [],
     dsWorkCp = {},
-    codes = {}
+    codes = {},
+    waGovtId
 }) => {
     const config = getConfig({ dsNewCar, codes });
     const paymentRows = buildPaymentRows(dsPaymentList);
@@ -1024,10 +1032,10 @@ export const calculateNewcarEstimate = ({
         taxableStandard,
         fallback: config.injiAmount
     });
-    // TM_TAX가 조회되면 기존 결제 row보다 현재 유효 세금정보를 우선 반영함.
-    const stamp = hasLoadedTaxInfo
-        ? calculatedStamp
-        : getPaymentAmount(paymentRows, 'STAMP', calculatedStamp);
+    // WA 지역별 증지대 예외를 먼저 적용하고, 그 외에는 기존 세금정보 우선순위를 사용한다.
+    const stamp = hasWaDiscountedStamp(dsNewCar.BASE_ADDRESS, waGovtId)
+        ? 2000
+        : (hasLoadedTaxInfo ? calculatedStamp : getPaymentAmount(paymentRows, 'STAMP', calculatedStamp));
     const inji = hasLoadedTaxInfo
         ? calculatedInji
         : getPaymentAmount(paymentRows, 'INJI', calculatedInji);
