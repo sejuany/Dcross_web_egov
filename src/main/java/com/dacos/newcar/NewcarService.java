@@ -27,6 +27,7 @@ import java.util.StringJoiner;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.apache.ibatis.exceptions.TooManyResultsException;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
@@ -35,6 +36,7 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.mybatis.spring.MyBatisSystemException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -90,6 +92,13 @@ public class NewcarService {
             "7", "8", "9", "10", "11", "12", "13", "14");
     private static final Set<String> SUPPLY_AMOUNT_PAY_KINDS = Set.of(
             "ACQ", "BFEE", "BOND", "FEE", "INJI", "SPARE", "STAMP", "TNUM", "UNUM", "UREG");
+    private static final Map<String, String> WA_EXCEL_ECO_YN_BY_MODEL = Map.of(
+            "Polestar 3 Dual Motor", "N",
+            "Polestar 3 Performance", "N",
+            "Polestar 3 Rear Motor", "Y",
+            "Polestar 4 Coupe Dual Motor", "Y",
+            "Polestar 4 Coupe Rear Motor", "Y",
+            "Polestar 4 Coupe Performance", "N");
 
     // 회사별 차량제원 조회 조건을 한곳에서 관리함. 신규 고객 추가 시 회사코드, Maker, 차종구분을 함께 등록함.
     private static final Map<String, CarSpecSearchConfig> CAR_SPEC_SEARCH_CONFIG_BY_COMPANY = Map.of(
@@ -1083,7 +1092,7 @@ public class NewcarService {
 		List<Map<String, Object>> result = new ArrayList<>();
 		try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
 			Sheet sheet = workbook.getSheetAt(0);
-			Row headerRow = sheet.getRow(0);
+			// Row headerRow = sheet.getRow(0); // 기존 엔진·패키지 헤더 조회용
 			DataFormatter formatter = new DataFormatter();
 			var evaluator = workbook.getCreationHelper().createFormulaEvaluator();
 			for (int i = 1; i <= sheet.getLastRowNum(); i++) {
@@ -1094,24 +1103,33 @@ public class NewcarService {
 				Map<String, Object> row = new HashMap<>();
 				row.put("LINK_ID", getCellValue(excelRow.getCell(0), formatter)); // A: 주문번호
 				row.put("CARID_NO", getCellValue(excelRow.getCell(1), formatter)); // B: 차대번호
-				row.put("CAR_NM", (getCellValue(excelRow.getCell(2), formatter) + " "
-						+ getCellValue(excelRow.getCell(4), formatter)).trim()); // C + E: 차명
-				String carPackage = getExcelCellValue(
-						headerRow, excelRow, formatter, -1, "Package", "CAR_PACKAGE", "패키지");
-				String engine = getExcelCellValue(
-						headerRow, excelRow, formatter, -1, "Engine", "CAR_ENGINE", "엔진");
-				row.put("CAR_PACKAGE", carPackage);
-				row.put("ECO_YN", resolveExcelEcoYn(row.get("CAR_NM"), carPackage, engine));
-				row.put("REGIST_DATE", getDateCellValue(excelRow.getCell(7), formatter)); // H: 차량등록예정일
-				row.put("DIRECT_YN", getCellValue(excelRow.getCell(8), formatter)); // I: 차량 등록 방법
-				row.put("SPACE_GB", getCellValue(excelRow.getCell(9), formatter)); // J: SPACE 명
-				row.put("SPACE_NM", getCellValue(excelRow.getCell(10), formatter)); // K: 담당 Specialist
-				row.put("OWNER_NM", getCellValue(excelRow.getCell(11), formatter)); // L: 계약자(고객명)
 				
-				// N: 차량 세금 계산서 금액
+				/* 기존 14열 양식의 모델·엔진·패키지 처리
+				 - 모델명으로 판단하도록 처리하기로 함
+				  
+					row.put("CAR_NM", (getCellValue(excelRow.getCell(2), formatter) + " "
+							+ getCellValue(excelRow.getCell(4), formatter)).trim()); // C + E: 차명
+					String carPackage = getExcelCellValue(
+							headerRow, excelRow, formatter, -1, "Package", "CAR_PACKAGE", "패키지");
+					String engine = getExcelCellValue(
+							headerRow, excelRow, formatter, -1, "Engine", "CAR_ENGINE", "엔진");
+					row.put("CAR_PACKAGE", carPackage);
+					row.put("ECO_YN", resolveExcelEcoYn(row.get("CAR_NM"), carPackage, engine));
+				*/
+				
+				String model = getCellValue(excelRow.getCell(2), formatter); // C: 상세 모델명
+				row.put("CAR_NM", model);
+				row.put("ECO_YN", WA_EXCEL_ECO_YN_BY_MODEL.get(model));
+				row.put("REGIST_DATE", getDateCellValue(excelRow.getCell(3), formatter)); // D: 차량등록예정일
+				row.put("DIRECT_YN", getCellValue(excelRow.getCell(4), formatter)); // E: 차량 등록 방법
+				row.put("SPACE_GB", getCellValue(excelRow.getCell(5), formatter)); // F: SPACE 명
+				row.put("SPACE_NM", getCellValue(excelRow.getCell(6), formatter)); // G: 담당 Specialist
+				row.put("OWNER_NM", getCellValue(excelRow.getCell(7), formatter)); // H: 계약자(고객명)
+				
+				// I: 차량 세금 계산서 금액
 				// 쉼표(,) 제거 후 공백 제거, 비어있거나 -이면 0으로 처리
 				// 숫자만 남기고, 숫자가 없는 경우 0으로 처리
-				String originalBuyAmt = formatter.formatCellValue(excelRow.getCell(13), evaluator);
+				String originalBuyAmt = formatter.formatCellValue(excelRow.getCell(8), evaluator);
 
 				String buyAmt = originalBuyAmt.replaceAll("[^0-9]", "");
 
@@ -1226,6 +1244,9 @@ public class NewcarService {
 			Map<String, Object> row = rows.get(i);
 			List<String> errors = validateExcelRow(
 					row, excelCarIds, excelLinkId, dlvMap, user.getCOMPANY_ID());
+			if (row.get("ECO_YN") == null) {
+				errors.add("엑셀 양식에 등록된 모델을 선택해 주세요.");
+			}
 			if (errors.isEmpty()) {
 				try {
 					applyExcelCarSpec(row, user);
@@ -1288,6 +1309,10 @@ public class NewcarService {
 			boolean validLinkId = linkId.length() == 8;if (!validLinkId) errors.add("주문번호가 없습니다.");
 			if (buyAmt == null) errors.add("공급가액은 0보다 큰 정수로 입력해 주세요.");
 			if (!amountOnly) {
+				String model = Objects.toString(row.get("MODEL"), "").trim();
+				if (!WA_EXCEL_ECO_YN_BY_MODEL.containsKey(model)) {
+					errors.add("엑셀 양식에 등록된 모델을 선택해 주세요.");
+				}
 				try {
 					validateSupplyAmountRegistDate(row.get("REGIST_DATE"));
 				} catch (BusinessException e) {
@@ -1330,9 +1355,6 @@ public class NewcarService {
 						
 						before.put("carIdNo", target.get("CARID_NO"));
 						before.put("model", target.get("CAR_NM"));
-						before.put("modelYear", target.get("MADE_YY"));
-						before.put("engine", target.get("CAR_NM"));
-						before.put("carPackage", target.get("CAR_PACKAGE"));
 						before.put("registDate", target.get("REGIST_DATE"));
 						before.put("directYn", displayDirectYn(target.get("DIRECT_YN")));
 						before.put("spaceGb", target.get("SPACE_GB"));
@@ -1360,9 +1382,6 @@ public class NewcarService {
 			after.put("carIdNo", carIdNo);
 			if (!amountOnly) {
 				after.put("model", row.get("MODEL"));
-				after.put("modelYear", row.get("MODEL_YEAR"));
-				after.put("engine", row.get("ENGINE"));
-				after.put("carPackage", row.get("CAR_PACKAGE"));
 				after.put("registDate", row.get("REGIST_DATE"));
 				after.put("directYn", row.get("DIRECT_YN"));
 				after.put("spaceGb", row.get("SPACE_GB"));
@@ -1469,6 +1488,9 @@ public class NewcarService {
 					} catch (BusinessException e) {
 						throw new BusinessException("[" + linkId + "] " + e.getMessage(), e.getStatusCode());
 					}
+					update.put("SMS_CARID_NO", update.getOrDefault("CARID_NO", targets.get(0).get("CARID_NO")));
+					update.put("SMS_CUSTOMER_NM", targets.get(0).get("SMS_CUSTOMER_NM"));
+					update.put("SMS_LEASE_COMPANY_NM", targets.get(0).get("SMS_LEASE_COMPANY_NM"));
 				}
 			}
 			
@@ -1499,9 +1521,6 @@ public class NewcarService {
 				throw new BusinessException("[" + linkId + "] 결제항목 계산 결과가 누락되었습니다.", 400);
 			}
 
-			if (dataModification) {
-			    update.put("PROC_ST", "SAV");
-			}
 			update.put("BUY_AMT", buyAmt);
 			update.put("STANDARD_AMT", standardAmt);
 			update.put("PREREG_AMT", preregAmt);
@@ -1512,21 +1531,25 @@ public class NewcarService {
 			update.put("PAYMENTS", new ArrayList<>(payments.values()));
 			// 기존 메모는 mapper에서 보존하고 전체 수정 성공 시 계산 이력을 한 줄 추가한다.
 			Long oldBuyAmt = parseNonNegativeAmount(targets.get(0).get("BUY_AMT"));
+			String recalculationMemo = dataModification && !amountOnly ? " / 로우데이터 재계산" : "";
 			update.put("AMOUNT_MEMO_TX", String.format(Locale.KOREA,
-					" / 공급가액 : %,d원 → %,d원 / 총금액 : %,d원 (취득세 %,d원 / 채권 %,d원 / 등록면허세 %,d원)",
-					oldBuyAmt == null ? 0L : oldBuyAmt, buyAmt, totalAmt,
+					"%s / 공급가액 : %,d원 → %,d원 / 총금액 : %,d원 (취득세 %,d원 / 채권 %,d원 / 등록면허세 %,d원)",
+					recalculationMemo, oldBuyAmt == null ? 0L : oldBuyAmt, buyAmt, totalAmt,
 					payments.get("ACQ").get("PAY_AMT"), payments.get("BOND").get("PAY_AMT"),
 					payments.get("UREG").get("PAY_AMT")));
 			updates.add(update);
 		}
 
 		for (Map<String, Object> update : updates) {
+			boolean rawDataChanged = dataModification && !amountOnly
+					&& update.get("EXCEL_CHANGED_FIELDS") instanceof List<?> fields && !fields.isEmpty();
 			// 금액 저장은 두 경로에서 모두 실행
 			if (common.update(update, "updateTrNewCar") != 1) {
 				throw new BusinessException("[" + update.get("LINK_ID") + "] 데이터 수정 중 오류가 발생했습니다.", 500);
 			}
-			// 상태·담당자·배송지등 반영은 데이터 수정일 때만 실행
-			if (dataModification && !amountOnly) {
+			// 재계산만 하는 행은 기존 상태, 담당자, 배송지를 유지한다.
+			if (rawDataChanged) {
+				update.put("PROC_ST", "SAV");
 				if (common.update(update, "updateTrService") != 1) {
 					throw new BusinessException("[" + update.get("LINK_ID") + "] 데이터 수정 중 오류가 발생했습니다.", 500);
 				}
@@ -1545,13 +1568,22 @@ public class NewcarService {
 			// 변경 이력은 데이터 수정, 공급가액 변경일 때만 실행
 		    if (dataModification) {
 		    	recordChangeHistory(update, user);
-		    	if (dataModification && !amountOnly) {
+		    	if (rawDataChanged) {
 		    		// 담당 sp 문자발송은 데이터 수정일때만
 		    		String memberId = Objects.toString(update.get("MEMBER_ID"), "").trim();
 		    		
 		    		SchedulerDto specialistInfo = schedulerMapper.selectNewcarSpecialistInfo(memberId);
 		    		String specialistPhone = specialistInfo == null ? "" : specialistInfo.getSPECIALIST_HP_NO();
-		    		String smsText = "주문번호 " + Objects.toString(update.get("LINK_ID"), "").trim() + " 의 로우데이터가 변경되었습니다. 변경 내용 확인 후 재요청 부탁드립니다.";
+		    		String customerName = Objects.toString(update.get("SMS_CUSTOMER_NM"), "").trim();
+		    		String leaseCompanyName = Objects.toString(update.get("SMS_LEASE_COMPANY_NM"), "").trim();
+		    		if (!customerName.isEmpty() && !leaseCompanyName.isEmpty()) {
+		    			customerName += "(" + leaseCompanyName + ")";
+		    		}
+		    		String smsText = (customerName.isEmpty() ? "" : customerName + "\r\n")
+		    				+ "주문번호 " + Objects.toString(update.get("LINK_ID"), "").trim() + "\r\n"
+		    				+ "차대번호 " + Objects.toString(update.get("SMS_CARID_NO"), "").trim() + "\r\n\r\n"
+		    				+ (customerName.isEmpty() ? "" : "위 ")
+		    				+ "차량의 로우데이터가 변경되었습니다.\r\n변경 내용 확인 후 재요청 부탁드립니다.";
 		    		
 		    		Map<String, Object> smsParam = new HashMap<>();
 		    		smsParam.put("PAY_HP_NO", specialistPhone);
@@ -1569,7 +1601,15 @@ public class NewcarService {
 	/** 엑셀 비교 화면에서 변경된, TR_NEWCAR에 실제 존재하는 항목만 허용 목록으로 반영한다. */
 	private void applyExcelChangesToNewCar(Map<String, Object> update, UserDto user, Map<String, String> dlvMap) {
 		if (!(update.get("EXCEL_AFTER") instanceof Map<?, ?> after)
-				|| !(update.get("EXCEL_CHANGED_FIELDS") instanceof List<?> fields)) return;
+				|| !(update.get("EXCEL_CHANGED_FIELDS") instanceof List<?> fields)) {
+			throw new BusinessException("엑셀 변경 내용을 확인해 주세요.", 400);
+		}
+		String carName = Objects.toString(after.get("model"), "").trim();
+		String ecoYn = WA_EXCEL_ECO_YN_BY_MODEL.get(carName);
+		if (ecoYn == null) throw new BusinessException("엑셀 양식에 등록된 모델을 선택해 주세요.", 400);
+		update.put("CAR_NM", carName);
+		update.put("ECO_YN", ecoYn);
+
 		Set<String> changedFields = fields.stream()
 				.map(field -> Objects.toString(field, ""))
 				.collect(Collectors.toSet());
@@ -1584,19 +1624,6 @@ public class NewcarService {
 	        }
 	        
 			update.put("CARID_NO", carIdNo);
-		}
-		
-		if (changedFields.contains("model") || changedFields.contains("engine")) {
-			String carName = (Objects.toString(after.get("model"), "").trim() + " "
-					+ Objects.toString(after.get("engine"), "").trim()).trim();
-			if (carName.isEmpty()) throw new BusinessException("모델 또는 엔진 정보를 확인해 주세요.", 400);
-			update.put("CAR_NM", carName);
-		}
-		
-		if (changedFields.contains("carPackage")) update.put("CAR_PACKAGE", Objects.toString(after.get("carPackage"), "").trim());
-
-		if (changedFields.contains("model") || changedFields.contains("engine") || changedFields.contains("carPackage")) {
-			update.put("ECO_YN", resolveExcelEcoYn(Objects.toString(after.get("model"), "").trim(), Objects.toString(after.get("carPackage"), "").trim(), Objects.toString(after.get("engine"), "").trim()));
 		}
 		
 		String registDate = validateSupplyAmountRegistDate(after.get("registDate"));
@@ -1659,8 +1686,14 @@ public class NewcarService {
 		if (spaceNm.isEmpty()) errors.add("담당 Specialist 없음");
 		if (!errors.isEmpty()) throw new BusinessException(String.join(", ", errors));
 
-		Map<String, Object> memberInfo = authMapper.selectMemberSuInfo(
-				Objects.toString(user.getCOMPANY_ID(), ""), spaceGb, spaceNm);
+		Map<String, Object> memberInfo;
+		try {
+			memberInfo = authMapper.selectMemberSuInfo(
+					Objects.toString(user.getCOMPANY_ID(), ""), spaceGb, spaceNm);
+		} catch (MyBatisSystemException e) {
+			if (!e.contains(TooManyResultsException.class)) throw e;
+			throw new BusinessException("담당 Specialist가 여러 건 검색됩니다.");
+		}
 		if (memberInfo == null) throw new BusinessException("Space 명과 담당 Specialist 정보 매칭 불가");
 		return memberInfo;
 	}
@@ -1709,26 +1742,15 @@ public class NewcarService {
 				|| !(update.get("EXCEL_CHANGED_FIELDS") instanceof List<?> fields)) return;
 		Map<String, String[]> metadata = Map.ofEntries(
 				Map.entry("carIdNo", new String[] { "CARID_NO", "차대번호" }),
-				Map.entry("modelYear", new String[] { "MADE_YY", "연식" }),
-				Map.entry("carPackage", new String[] { "CAR_PACKAGE", "패키지" }),
+				Map.entry("model", new String[] { "CAR_NM", "차량명" }),
 				Map.entry("registDate", new String[] { "REGIST_DATE", "차량 등록일" }),
 				Map.entry("directYn", new String[] { "DIRECT_YN", "차량 등록 방법" }),
 				Map.entry("spaceGb", new String[] { "SPACE_GB", "스페이스" }),
 				Map.entry("spaceNm", new String[] { "SPACE_NM", "담당 Specialist" }),
 				Map.entry("ownerNm", new String[] { "OWNER_NM", "계약자" }),
 				Map.entry("buyAmt", new String[] { "BUY_AMT", "공급가액" }));
-		boolean carNameChanged = fields.stream()
-				.map(field -> Objects.toString(field, ""))
-				.anyMatch(field -> "model".equals(field) || "engine".equals(field));
-		if (carNameChanged) {
-			String beforeCarName = Objects.toString(before.get("model"), "").trim();
-			String afterCarName = (Objects.toString(after.get("model"), "").trim() + " "
-					+ Objects.toString(after.get("engine"), "").trim()).trim();
-			addChangeHistoryItem(items, "CAR_NM", "차량명(모델+엔진)", beforeCarName, afterCarName);
-		}
 		for (Object field : fields) {
 			String key = Objects.toString(field, "");
-			if ("model".equals(key) || "engine".equals(key)) continue;
 			String[] info = metadata.get(key);
 			if (info != null) addChangeHistoryItem(items, info[0], info[1], before.get(key), after.get(key));
 		}
@@ -1750,13 +1772,7 @@ public class NewcarService {
 	private static List<String> resolveSupplyAmountChangedFields(
 			Map<String, Object> before, Map<String, Object> after) {
 		List<String> changed = new ArrayList<>();
-		String uploadedCarName = (Objects.toString(after.get("model"), "") + " "
-				+ Objects.toString(after.get("engine"), "")).trim();
-		if (!sameSupplyValue(before.get("model"), uploadedCarName)) {
-			changed.add("model");
-			changed.add("engine");
-		}
-		for (String field : List.of("carIdNo", "carPackage", "registDate", "directYn", "spaceGb", "spaceNm", "ownerNm", "buyAmt")) {
+		for (String field : List.of("carIdNo", "model", "registDate", "directYn", "spaceGb", "spaceNm", "ownerNm", "buyAmt")) {
 			if (!sameSupplyValue(before.get(field), after.get(field))) changed.add(field);
 		}
 		return changed;
@@ -1802,17 +1818,18 @@ public class NewcarService {
 				row.put("BUY_AMT_TEXT", buyAmt);
 				if (!amountOnly) {
 					row.put("MODEL", getCellValue(excelRow.getCell(2), formatter));
-					row.put("MODEL_YEAR", getCellValue(excelRow.getCell(3), formatter));
-					row.put("ENGINE", getCellValue(excelRow.getCell(4), formatter));
-					row.put("CAR_PACKAGE", getCellValue(excelRow.getCell(5), formatter));
-					Cell registDateCell = excelRow.getCell(7);
+					// 기존 14열 양식의 연식·엔진·패키지
+					// row.put("MODEL_YEAR", getCellValue(excelRow.getCell(3), formatter));
+					// row.put("ENGINE", getCellValue(excelRow.getCell(4), formatter));
+					// row.put("CAR_PACKAGE", getCellValue(excelRow.getCell(5), formatter));
+					Cell registDateCell = excelRow.getCell(3);
 					row.put("REGIST_DATE", registDateCell != null && registDateCell.getCellType() == CellType.NUMERIC
 							&& DateUtil.isCellDateFormatted(registDateCell)
 							? getDateCellValue(registDateCell, formatter) : getCellValue(registDateCell, formatter));
-					row.put("DIRECT_YN", displayDirectYn(getCellValue(excelRow.getCell(8), formatter)));
-					row.put("SPACE_GB", getCellValue(excelRow.getCell(9), formatter));
-					row.put("SPACE_NM", getCellValue(excelRow.getCell(10), formatter));
-					row.put("OWNER_NM", getCellValue(excelRow.getCell(11), formatter));
+					row.put("DIRECT_YN", displayDirectYn(getCellValue(excelRow.getCell(4), formatter)));
+					row.put("SPACE_GB", getCellValue(excelRow.getCell(5), formatter));
+					row.put("SPACE_NM", getCellValue(excelRow.getCell(6), formatter));
+					row.put("OWNER_NM", getCellValue(excelRow.getCell(7), formatter));
 				}
 				rows.add(row);
 			}

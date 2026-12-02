@@ -9,6 +9,8 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.sql.Blob;
@@ -715,22 +717,19 @@ public class NumPlateService {
         param.put("IMAGE_FIELD", imageField(slot));
         Map<String, Object> stored = numPlateMapper.getProcessImage(param);
         String dbPath = stored == null ? "" : Objects.toString(stored.get("IMAGE_PATH"), "");
-        logger.info("[NumPlateImage] lookup serviceId={} slot={} rowFound={} imageDirectory={} dbPath=[{}] imagePathYn={}",
-                serviceId, slot, stored != null, imageDirectory, dbPath.replace('\r', '_').replace('\n', '_'),
-                stored == null ? null : stored.get("IMAGE_PATH_YN"));
+        //logger.info("[NumPlateImage] lookup serviceId={} slot={} rowFound={} imageDirectory={} dbPath=[{}] imagePathYn={}", serviceId, slot, stored != null, imageDirectory, dbPath.replace('\r', '_').replace('\n', '_'), stored == null ? null : stored.get("IMAGE_PATH_YN"));
         List<String> names = storedImageNames(dbPath, serviceId, slot);
         for (String folder : List.of("", "legacy-numplate/")) {
             int stage = folder.isEmpty() ? 1 : 2;
             for (String name : names) {
                 Path candidate = containedImagePath(imageDirectory, folder + name);
-                logger.info("[NumPlateImage] file stage={} serviceId={} slot={} resolvedPath={} regularFile={} readable={}",
-                        stage, serviceId, slot, candidate, Files.isRegularFile(candidate), Files.isReadable(candidate));
+                //logger.info("[NumPlateImage] file stage={} serviceId={} slot={} resolvedPath={} regularFile={} readable={}", stage, serviceId, slot, candidate, Files.isRegularFile(candidate), Files.isReadable(candidate));
                 if (Files.isRegularFile(candidate)) {
                     try {
-                        if (Files.size(candidate) > 10 * 1024 * 1024) throw new BusinessException("사진 용량이 너무 큽니다.");
+                        if (Files.size(candidate) > 20 * 1024 * 1024) throw new BusinessException("사진 용량이 너무 큽니다.");
                         byte[] image = Files.readAllBytes(candidate);
                         if (image.length == 0) continue;
-                        logger.info("[NumPlateImage] READ_OK stage={} serviceId={} slot={} bytes={}", stage, serviceId, slot, image.length);
+                        //logger.info("[NumPlateImage] READ_OK stage={} serviceId={} slot={} bytes={}", stage, serviceId, slot, image.length);
                         return image;
                     } catch (IOException exception) {
                         logger.warn("[NumPlateImage] READ_FAILED stage={} serviceId={} slot={} path={}; trying next location",
@@ -741,7 +740,7 @@ public class NumPlateService {
         }
         byte[] blobImage = readStoredBlob(stored == null ? null : stored.get("IMAGE"));
         if (blobImage != null) {
-            logger.info("[NumPlateImage] BLOB_OK stage=3 serviceId={} slot={} bytes={}", serviceId, slot, blobImage.length);
+            //logger.info("[NumPlateImage] BLOB_OK stage=3 serviceId={} slot={} bytes={}", serviceId, slot, blobImage.length);
             return blobImage;
         }
         logger.warn("[NumPlateImage] NOT_FOUND reason=NO_FILE_OR_BLOB serviceId={} slot={}", serviceId, slot);
@@ -880,8 +879,20 @@ public class NumPlateService {
         try {
             Files.createDirectories(imageDirectory);
             // 파일 쓰기가 끝난 뒤 최종 경로로 교체하기 위해 같은 폴더의 임시 파일을 사용한다.
-            temporary = Files.createTempFile(imageDirectory, validatedServiceId + "_" + slot + "_", ".tmp");
+            String temporaryPrefix = validatedServiceId + "_" + slot + "_";
+            if (Files.getFileStore(imageDirectory).supportsFileAttributeView(PosixFileAttributeView.class)) {
+                // 기본 임시 파일 권한 0600은 공유 폴더에서 상속받는 ACL의 읽기 권한을 막는다.
+                temporary = Files.createTempFile(imageDirectory, temporaryPrefix, ".tmp",
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-rw-r--")));
+            } else {
+                temporary = Files.createTempFile(imageDirectory, temporaryPrefix, ".tmp");
+            }
             Files.write(temporary, image);
+
+            if (Files.getFileAttributeView(temporary, PosixFileAttributeView.class) != null) {
+                Files.setPosixFilePermissions(
+                        temporary, PosixFilePermissions.fromString("rw-rw-r--"));
+            }
 
             param.put("SERVICE_ID", validatedServiceId);
             param.put("IMAGE_FIELD", field);

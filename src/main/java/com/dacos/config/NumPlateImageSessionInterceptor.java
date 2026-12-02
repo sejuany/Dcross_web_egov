@@ -29,11 +29,13 @@ public class NumPlateImageSessionInterceptor implements HandlerInterceptor {
         if ("OPTIONS".equalsIgnoreCase(request.getMethod()) || session == null
                 || !(session.getAttribute(AuthController.SESSION_USER) instanceof UserDto user)
                 || !AttachImageAccess.isAppUser(user)) return true;
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        // ERP 로그인은 새 자격 증명을 검증한 뒤 기존 세션을 교체한다.
+        if ("POST".equals(request.getMethod()) && path.equals("/api/login")) return true;
         if (sessionPolicy.isExpired(session)) {
             sessionPolicy.invalidate(request, response, session);
             return reject(response, 401);
         }
-        String path = request.getRequestURI().substring(request.getContextPath().length());
         boolean read = "GET".equals(request.getMethod()) && (
                 path.equals("/api/numplateapp/session") || path.equals("/api/csrf-token")
                 || path.equals("/api/attach/images")

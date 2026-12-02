@@ -794,6 +794,15 @@
 	           TO_CHAR(TN.REGIST_DATE, 'YYYY-MM-DD') AS REGIST_DATE,
 	           TN.DIRECT_YN,
 	           TN.OWNER_NM,
+	           CASE
+	               WHEN TN.TASK_CD = 'LEASE' AND TN.PROC_CD = 'I' THEN (
+	                   SELECT OI.DEBTOR_NM
+	                   FROM TR_OWNERINFO OI
+	                   WHERE OI.SERVICE_ID = TN.SERVICE_ID AND OI.SEQ = 0
+	               )
+	               ELSE TN.OWNER_NM
+	           END AS SMS_CUSTOMER_NM,
+	           CASE WHEN TN.TASK_CD = 'LEASE' AND TN.PROC_CD = 'I' THEN TN.OWNER_NM END AS SMS_LEASE_COMPANY_NM,
 	           TN.BUY_AMT,
 	           TN.STANDARD_AMT,
 	           TN.PREREG_AMT,
@@ -1629,11 +1638,11 @@
 
 	<sql id="newcarDeadlineAlertKind">
 	    CASE
-	        WHEN ALERT_CAL.BUSINESS_DAYS_LEFT &lt;= 2 AND TN.PAY_ST = 'N' THEN
+	        WHEN ALERT_CAL.BUSINESS_DAYS_LEFT <![CDATA[<=]]> 3 AND TN.PAY_ST = 'N' THEN
 	            CASE WHEN TN.REQ_CAR_NO IS NULL THEN 'BOTH' ELSE 'PAYMENT' END
 	        WHEN TN.REQ_CAR_NO IS NULL AND (
-	            ALERT_CAL.BUSINESS_DAYS_LEFT &lt;= 2
-	            OR (ALERT_CAL.BUSINESS_DAYS_LEFT &lt;= 5
+	            ALERT_CAL.BUSINESS_DAYS_LEFT <![CDATA[<=]]> 3
+	            OR (ALERT_CAL.BUSINESS_DAYS_LEFT <![CDATA[<=]]> 5
 	                AND <include refid="com.dacos.newcar.mapper.NewcarMapper.newcarNumplateDeliveryBranch"/>)
 	        ) THEN 'NUMPLATE'
 	    END

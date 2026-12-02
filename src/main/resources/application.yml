@@ -83,6 +83,10 @@ firebase:
     # 이전 Java 7 프로젝트와 동일한 임의의 긴 값을 환경변수로 설정한다.
     internal-api-key: ${NUMPLATE_PUSH_API_KEY:}
 ---
+logging:
+  level:
+    p6spy: "OFF"
+
 spring:
   config:
     activate:

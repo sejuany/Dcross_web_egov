@@ -9,7 +9,7 @@
     </sql>
     <sql id="imageRows">
         SELECT TS.SERVICE_ID, TS.WORK_CD, TS.CAR_NO, T.CAR_NM,
-               <choose><when test="VIEW_MODE == 'HANA'">T.MDF_CAR_NO</when><otherwise>TCD.POST_CAR_NO</otherwise></choose> AS POST_CAR_NO,
+               <choose><when test="VIEW_MODE == 'PARTNER_MODIFY'">T.MDF_CAR_NO</when><otherwise>TCD.POST_CAR_NO</otherwise></choose> AS POST_CAR_NO,
                <choose>
                    <when test="WORK_CD == '030'">T.REQ_CAR_NO, T.MDF_GB, CAST(NULL AS VARCHAR2(20)) AS TASK_CD,</when>
                    <otherwise>CAST(NULL AS VARCHAR2(30)) AS REQ_CAR_NO, CAST(NULL AS VARCHAR2(10)) AS MDF_GB, T.TASK_CD,</otherwise>
@@ -36,7 +36,7 @@
            <include refid="accountScope"/>
            AND TS.PROC_ST NOT IN ('SAV', 'P_REQ', 'B_REQ', 'REQ', 'INPUT', 'C_REQ', 'DEL', 'P_END', 'T_CAN')
            <choose>
-               <when test="WORK_CD == '030'"><if test="VIEW_MODE != 'HANA'">AND T.MDF_GB IN ('CARNO', 'BNUM', 'PRPNO')</if></when>
+               <when test="WORK_CD == '030'"><if test="VIEW_MODE != 'PARTNER_MODIFY'">AND T.MDF_GB IN ('CARNO', 'BNUM', 'PRPNO')</if></when>
                <otherwise>
                    <if test="VIEW_MODE != 'KB'">AND TS.PROC_ST &lt;&gt; 'A_RET'</if>
                    <choose><when test="VIEW_MODE == 'KB'">AND T.NUM_CHANGE_YN = 'Y'</when><otherwise>AND (T.NUM_CHANGE_YN = 'Y' OR T.ETC5 = 'Y')</otherwise></choose>
@@ -54,8 +54,15 @@
            <if test="DIS_YN">AND (TCD.ETC1 IS NULL OR TCD.ETC1 &lt;&gt; 'Y')</if>
     </sql>
 
+    <sql id="missingPhotosFilter">
+        <if test="MISSING_PHOTOS">
+            WHERE 'N' IN (R.IMAGE1_YN, R.IMAGE2_YN, R.IMAGE3_YN, R.IMAGE4_YN)
+        </if>
+    </sql>
+
     <select id="countImages" parameterType="map" resultType="long">
-        SELECT COUNT(*) FROM (<include refid="imageRows"/>)
+        SELECT COUNT(*) FROM (<include refid="imageRows"/>) R
+        <include refid="missingPhotosFilter"/>
     </select>
 
     <select id="getImages" parameterType="map" resultType="map">
@@ -65,6 +72,7 @@
           FROM (
               SELECT R.*, ROW_NUMBER() OVER (ORDER BY R.SORT_DATE, R.SERVICE_ID) AS RN
                 FROM (<include refid="imageRows"/>) R
+                <include refid="missingPhotosFilter"/>
           )
          WHERE RN BETWEEN #{FIRST_ROW} AND #{LAST_ROW}
          ORDER BY RN
@@ -88,7 +96,7 @@
            AND TS.SERVICE_ID = #{SERVICE_ID}
            AND TS.PROC_ST NOT IN ('SAV', 'P_REQ', 'B_REQ', 'REQ', 'INPUT', 'C_REQ', 'DEL', 'P_END', 'T_CAN')
            <choose>
-               <when test="WORK_CD == '030'"><if test="VIEW_MODE != 'HANA'">AND T.MDF_GB IN ('CARNO', 'BNUM', 'PRPNO')</if></when>
+               <when test="WORK_CD == '030'"><if test="VIEW_MODE != 'PARTNER_MODIFY'">AND T.MDF_GB IN ('CARNO', 'BNUM', 'PRPNO')</if></when>
                <otherwise>
                    <if test="VIEW_MODE != 'KB'">AND TS.PROC_ST &lt;&gt; 'A_RET'</if>
                    <choose><when test="VIEW_MODE == 'KB'">AND T.NUM_CHANGE_YN = 'Y'</when><otherwise>AND (T.NUM_CHANGE_YN = 'Y' OR T.ETC5 = 'Y')</otherwise></choose>

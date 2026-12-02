@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { NumplateImageError, toNumplateWebp } from '../numplateapp/numplateImageUpload';
-import { Camera, ChevronLeft, ChevronRight, Expand, ImageOff, RefreshCw, Search, Upload, X } from 'lucide-react';
+import {ChevronLeft, ChevronRight, Expand, ImageOff, RefreshCw, RotateCcw, Search, Upload, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import './AttachImageList.css';
 
@@ -15,13 +15,22 @@ const photoSlots = [
   { slot: 6, label: '서명', rtrnsOnly: true },
 ];
 
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 const DRIVE_READY_CONFIRM = '등록된 사진이 해당 차량의 (기존/신규)번호판이 맞습니까?\n[확인]을 누르면 차량 운행 가능 문자가 발송됩니다.\n반드시 검토 후 [확인]을 눌러주세요.';
 
+const koreaDate = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+function firstSearchDate() {
+  const [year, month, day] = koreaDate.format(new Date()).split('-').map(Number);
+  const lastDay = new Date(Date.UTC(year, month - 6, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 7, Math.min(day, lastDay) + 1)).toISOString().slice(0, 10);
+}
+
 function initialFilters(workCd = '011') {
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  return { workCd, carNo: '', startDate: today, endDate: today, missingReturnPlate: false, allImages: false };
+  const today = koreaDate.format(new Date());
+  return { workCd, carNo: '', startDate: today, endDate: today, missingReturnPlate: false, missingPhotos: false, allImages: false };
 }
 
 function imageUrl(serviceId, slot, version = 0) {
@@ -75,7 +84,7 @@ function PhotoCell({ row, photo, version = 0, onOpen, onUploaded }) {
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      setStatus({ type: 'error', text: '10MB 이하 파일만 선택할 수 있습니다.' });
+      setStatus({ type: 'error', text: '20MB 이하 파일만 선택할 수 있습니다.' });
       event.target.value = '';
       return;
     }
@@ -216,16 +225,22 @@ function PhotoPreview({ photo, onClose }) {
   );
 }
 
-export default function AttachImageList({ accountWorkCd } = {}) {
+export default function AttachImageList({ accountWorkCd: fixedWorkCd } = {}) {
   const { user } = useAuth();
   const companyId = user?.company_ID || user?.COMPANY_ID;
   const loginId = user?.login_ID || user?.LOGIN_ID || '';
+  const plateOnly = ['CB053', 'CB057'].includes(companyId);
+  const reducedColumns = plateOnly || companyId === 'CB307';
+  const accountWorkCd = plateOnly ? '030' : ['CB307', 'CB407'].includes(companyId) ? '011' : fixedWorkCd;
+  const visiblePhotos = reducedColumns ? photoSlots.slice(1, plateOnly ? 3 : 4) : photoSlots.slice(1);
+  const columnCount = visiblePhotos.length + (reducedColumns ? 3 : 4);
   const requiredImageCount = companyId === 'DC001' ? 5
     : (['CB062', 'CB035'].includes(companyId)
       || (companyId === 'dacos' && (loginId.startsWith('dacos') || loginId.startsWith('call')))) ? 4 : 0;
   const requiredPhotos = photoSlots.slice(0, requiredImageCount);
   const [draft, setDraft] = useState(() => initialFilters(accountWorkCd));
-  const [query, setQuery] = useState(() => ({ ...initialFilters(accountWorkCd), page: 1, size: 50 }));
+  const [query, setQuery] = useState(() => ({ ...initialFilters(accountWorkCd), page: 1, size: 20 }));
+  const minSearchDate = firstSearchDate();
   const [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
@@ -314,13 +329,19 @@ export default function AttachImageList({ accountWorkCd } = {}) {
       ...current,
       [`${serviceId}:${slot}`]: (current[`${serviceId}:${slot}`] || 0) + 1,
     }));
-  }, []);
+    if (query.missingPhotos && slot <= 4) setRefresh((value) => value + 1);
+  }, [query.missingPhotos]);
 
   const changeFilter = (field, value) => setDraft((current) => ({ ...current, [field]: value }));
   const search = (event) => {
     event.preventDefault();
     if (!draft.startDate || !draft.endDate) {
       setValidation('심사일의 시작일과 종료일을 선택해 주세요.');
+      return;
+    }
+    const minimum = firstSearchDate();
+    if (draft.startDate < minimum || draft.endDate < minimum) {
+      setValidation(`심사일은 ${minimum}부터 조회할 수 있습니다.`);
       return;
     }
     if (draft.startDate > draft.endDate) {
@@ -330,19 +351,19 @@ export default function AttachImageList({ accountWorkCd } = {}) {
     setValidation('');
     setQuery({ ...draft, carNo: draft.carNo.trim(), page: 1, size: query.size });
   };
+  const resetSearch = () => {
+    const filters = initialFilters(accountWorkCd);
+    setDraft(filters);
+    setValidation('');
+    setQuery({ ...filters, page: 1, size: query.size });
+  };
   const displayedRows = query.allImages ? rows.slice(0, visibleCount) : rows;
   const totalPages = Math.max(1, Math.ceil(total / query.size));
   const firstRow = query.allImages ? (displayedRows.length ? 1 : 0) : (total ? (query.page - 1) * query.size + 1 : 0);
   const lastRow = query.allImages ? displayedRows.length : Math.min(query.page * query.size, total);
 
   return (
-    <section className="attach-image-page" aria-label="탈부착 이미지 관리">
-      <div className="attach-image-page-header">
-        <div className="attach-image-heading">
-          <span className="attach-image-heading-icon"><Camera size={23} aria-hidden="true" /></span>
-          <div><h1>탈부착 이미지 관리</h1></div>
-        </div>
-      </div>
+    <section className="attach-image-page" aria-label="탈부착 이미지 관리">      
       <form className="attach-image-search" onSubmit={search} aria-label="탈부착 이미지 검색">
         <div className="attach-image-search-fields">
           <label className="attach-image-field">신청구분
@@ -359,23 +380,23 @@ export default function AttachImageList({ accountWorkCd } = {}) {
           <div className="attach-image-date-field">
             <span>심사일</span>
             <div className="attach-image-date-range">
-              <input type="date" aria-label="심사 시작일" value={draft.startDate} onChange={(event) => changeFilter('startDate', event.target.value)} required />
+              <input type="date" aria-label="심사 시작일" min={minSearchDate} value={draft.startDate} onChange={(event) => changeFilter('startDate', event.target.value)} required />
               <span aria-hidden="true">~</span>
-              <input type="date" aria-label="심사 종료일" value={draft.endDate} onChange={(event) => changeFilter('endDate', event.target.value)} required />
+              <input type="date" aria-label="심사 종료일" min={minSearchDate} value={draft.endDate} onChange={(event) => changeFilter('endDate', event.target.value)} required />
             </div>
+            
+          </div>
+          <div className="attach-image-checkbox-group">
+            {!reducedColumns && <label className="attach-image-checkbox"><input type="checkbox" checked={draft.missingReturnPlate} onChange={(event) => changeFilter('missingReturnPlate', event.target.checked)} />폐번호판 미등록건</label>}
+            <label className="attach-image-checkbox"><input type="checkbox" checked={draft.missingPhotos} onChange={(event) => changeFilter('missingPhotos', event.target.checked)} />사진 미등록건 (1~4번)</label>
+            <label className="attach-image-checkbox"><input type="checkbox" checked={draft.allImages} onChange={(event) => changeFilter('allImages', event.target.checked)} />전체 이미지 확인</label>
           </div>
           <div className="attach-image-search-actions">
             <button ref={searchButtonRef} type="submit" className="attach-image-button attach-image-button-primary" disabled={loading} aria-keyshortcuts="F2 Enter"><Search size={17} aria-hidden="true" />조회(F2)</button>
+            <button type="button" className="attach-image-button" disabled={loading} onClick={resetSearch}><RotateCcw size={17} aria-hidden="true" />초기화</button>
             <button type="button" className="attach-image-button" disabled={loading} onClick={() => setRefresh((value) => value + 1)}><RefreshCw size={17} aria-hidden="true" />새로고침</button>
           </div>
-        </div>
-        <div className="attach-image-search-bottom">
-          <div className="attach-image-checkbox-group">
-            <label className="attach-image-checkbox"><input type="checkbox" checked={draft.missingReturnPlate} onChange={(event) => changeFilter('missingReturnPlate', event.target.checked)} />폐번호판 미등록건</label>
-            <label className="attach-image-checkbox"><input type="checkbox" checked={draft.allImages} onChange={(event) => changeFilter('allImages', event.target.checked)} />전체 이미지 확인</label>
-          </div>
-          <span>사진을 누르면 크게 볼 수 있으며, 사진선택 후 업로드로 바로 등록할 수 있습니다.</span>
-        </div>
+        </div>        
         {validation && <p className="attach-image-validation" role="alert">{validation}</p>}
       </form>
 
@@ -388,29 +409,30 @@ export default function AttachImageList({ accountWorkCd } = {}) {
               <option value={10}>10건</option><option value={20}>20건</option><option value={50}>50건</option>            
             </select></label>
           )}
-          <div className="attach-image-total" role="status" aria-live="polite">전체 <strong>{total.toLocaleString()}</strong>건</div>
+          <div className="attach-image-total" role="status" aria-live="polite">총 <strong>{total.toLocaleString()}</strong>건</div>
         </div>
         <p className="attach-image-mobile-hint">표를 좌우로 움직여 모든 사진을 확인하세요.</p>
         <div className="attach-image-table-wrap" ref={tableRef} onScroll={handleTableScroll} tabIndex={0} role="region" aria-label="탈부착 이미지 조회 결과" aria-busy={loading}>
-          <table className="attach-image-table">
-            <caption>차량별 기존·신규 번호판, 신분증, 폐번호판, 폐번호판(삼송)과 서명 사진</caption>
+          <table className={`attach-image-table${reducedColumns ? ' attach-image-table-compact' : ''}`}>
+            <caption>차량별 탈부착 사진</caption>
             <thead><tr>
-              <th scope="col" className="attach-image-index">순번</th><th scope="col" className="attach-image-old-number">기존 차량번호</th>
+              {!reducedColumns && <th scope="col" className="attach-image-index">순번</th>}
+              <th scope="col" className="attach-image-old-number">기존 차량번호</th>
               <th scope="col">기존 번호판</th><th scope="col" className="attach-image-new-number">신규 차량번호</th>
-              {photoSlots.slice(1).map((photo) => <th scope="col" key={photo.slot}>{photo.label}</th>)}
+              {visiblePhotos.map((photo) => <th scope="col" key={photo.slot}>{photo.label}</th>)}
             </tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={10} className="attach-image-table-message"><span className="attach-image-loading" aria-hidden="true" />사진 목록을 불러오는 중입니다.</td></tr>}
-              {!loading && !displayedRows.length && <tr><td colSpan={10} className="attach-image-table-message">{error ? '목록을 불러오지 못했습니다. 다시 조회해 주세요.' : '조회 조건에 해당하는 차량이 없습니다.'}</td></tr>}
+              {loading && <tr><td colSpan={columnCount} className="attach-image-table-message"><span className="attach-image-loading" aria-hidden="true" />사진 목록을 불러오는 중입니다.</td></tr>}
+              {!loading && !displayedRows.length && <tr><td colSpan={columnCount} className="attach-image-table-message">{error ? '목록을 불러오지 못했습니다. 다시 조회해 주세요.' : '조회 조건에 해당하는 차량이 없습니다.'}</td></tr>}
               {!loading && displayedRows.map((row, index) => (
                 <tr key={row.SERVICE_ID} className={requiredImageCount
                   ? `attach-image-row-${requiredPhotos.every(({ slot }) => hasSavedImage(row, slot)) ? 'complete' : 'incomplete'}`
                   : undefined}>
-                  <td className="attach-image-index">{firstRow + index}</td>
-                  <th scope="row" className="attach-image-old-number"><strong>{row.CAR_NO || '-'}</strong><span className="attach-image-service-id">{row.SERVICE_ID}</span><span className="attach-image-judge-date">{row.JUDGE_DT || '-'}</span></th>
+                  {!reducedColumns && <td className="attach-image-index">{firstRow + index}</td>}
+                  <th scope="row" className="attach-image-old-number"><strong>{row.CAR_NO || '-'}</strong>{!reducedColumns && <><span className="attach-image-service-id">{row.SERVICE_ID}</span><span className="attach-image-judge-date">{row.JUDGE_DT || '-'}</span></>}</th>
                   <td><PhotoCell row={row} photo={photoSlots[0]} version={versions[`${row.SERVICE_ID}:${photoSlots[0].slot}`] || 0} onOpen={setPreview} onUploaded={handleUploaded} /></td>
-                  <td className="attach-image-new-number"><strong>{(row.MDF_GB === 'PRPNO' ? row.REQ_CAR_NO : row.POST_CAR_NO) || '-'}</strong><span>{row.CAR_NM || '-'}</span>{row.SUBPANNEL && <span className="attach-image-panel-badge">{row.SUBPANNEL}</span>}</td>
-                  {photoSlots.slice(1).map((photo) => (
+                  <td className="attach-image-new-number"><strong>{(row.MDF_GB === 'PRPNO' ? row.REQ_CAR_NO : row.POST_CAR_NO) || '-'}</strong>{!reducedColumns && <><span>{row.CAR_NM || '-'}</span>{row.SUBPANNEL && <span className="attach-image-panel-badge">{row.SUBPANNEL}</span>}</>}</td>
+                  {visiblePhotos.map((photo) => (
                     <td key={photo.slot}>
                       <PhotoCell
                         row={row}

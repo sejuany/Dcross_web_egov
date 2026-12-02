@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Bell, BellRing, ClipboardList, PackageCheck, UserRound } from 'lucide-react';
+import { Camera, Bell, BellRing, ClipboardList, PackageCheck, UserRound } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import NumPlateSimpleList from './NumPlateSimpleList';
 import PushNotice from './PushNotice';
@@ -127,9 +127,9 @@ export default function NumPlateApp() {
       <header className="numplate-app-header" ref={headerRef}>
         <div>
           <strong>DACOS</strong>
-          <span>{user?.member_NM || user?.MEMBER_NM || user?.login_ID || user?.LOGIN_ID}님</span>
         </div>
         <div className="numplate-header-actions">
+          <span>{user?.member_NM || user?.MEMBER_NM || user?.login_ID || user?.LOGIN_ID}님</span>
           {!imageManagement && <PushPermissionButton />}
           <button type="button" onClick={() => logout()}>로그아웃</button>
         </div>

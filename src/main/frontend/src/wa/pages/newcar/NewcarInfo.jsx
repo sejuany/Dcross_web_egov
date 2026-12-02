@@ -917,7 +917,7 @@ ExemptionWarningModal.displayName = 'ExemptionWarningModal';
 // const hasFullExemptionReason = (reason) => /전액\s*(?:면제|감면)/.test(String(reason ?? ''));
 
 /**
- * 예상금액 결과 표시 전용 컴포넌트다.
+ * 상세화면의 예상납부금액 확인 버튼이 없어져 현재 사용하지 않는 결과 표시 컴포넌트다.
  * 계산 중 여부나 계산 결과가 바뀌지 않으면 React.memo가 기존 결과 DOM을 재사용한다.
  */
 /*
@@ -1787,7 +1787,7 @@ const NewcarInfo = ({
         });
     };
 
-    /*
+    /* 상세화면 계산 버튼이 없어져 현재 사용하지 않는다. 금액 재계산은 목록의 데이터 수정에서 수행한다.
     const handleEstimateClick = async () => {
         if (!dsNewCar.BOND_DC) {
             await showAlert('채권 처리 방식을 선택해주세요.');
@@ -2082,7 +2082,8 @@ const NewcarInfo = ({
                     </div>
                 </div>
 
-                {/* 공급가액은 관리자 데이터 수정에서 반영하므로 예상납부금액 확인을 비활성화한다.
+                {/* 상세화면의 예상납부금액 확인과 결제정보 업데이트 버튼은 현재 사용하지 않는다.
+                    금액 재계산은 목록의 데이터 수정에서 수행한다.
                 <div className="wa-estimate-action-row">
                     <button
                         type="button"

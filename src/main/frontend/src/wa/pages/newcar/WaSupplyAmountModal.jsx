@@ -24,9 +24,9 @@ const COMPARISON_COLUMNS = [
     { key: 'linkId', label: '주문 번호' },
     { key: 'carIdNo', label: 'VIN' },
     { key: 'model', label: '모델' },
-    { key: 'modelYear', label: '연식' },
-    { key: 'engine', label: '엔진' },
-    { key: 'carPackage', label: '패키지' },
+    // { key: 'modelYear', label: '연식' },
+    // { key: 'engine', label: '엔진' },
+    // { key: 'carPackage', label: '패키지' },
     { key: 'registDate', label: '차량 등록일', date: true },
     { key: 'directYn', label: '차량 등록 방법' },
     { key: 'spaceGb', label: '스페이스' },
@@ -55,7 +55,16 @@ const formatComparisonValue = (value, column) => {
         : value;
 };
 
-// 엑셀 신규등록과 동일한 기준으로 변경 후 차량의 친환경 감면 대상 여부를 판정한다.
+const DATA_EDIT_ECO_YN_BY_MODEL = new Map([
+    ['Polestar 3 Dual Motor', 'N'],
+    ['Polestar 3 Performance', 'N'],
+    ['Polestar 3 Rear Motor', 'Y'],
+    ['Polestar 4 Coupe Dual Motor', 'Y'],
+    ['Polestar 4 Coupe Rear Motor', 'Y'],
+    ['Polestar 4 Coupe Performance', 'N']
+]);
+
+// 공급가액 입력과 목록 저장에서 기존 차량 정보의 감면 여부를 판정한다.
 const resolveUploadedEcoYn = (carName, carPackage, engine) => {
     const normalizedCarName = String(carName ?? '').replace(/\s+/g, '').toUpperCase();
     const normalizedPackage = String(carPackage ?? '').toUpperCase();
@@ -71,28 +80,27 @@ const resolveUploadedEcoYn = (carName, carPackage, engine) => {
 };
 
 /** 상세 화면과 같은 기준정보와 계산기를 사용해 한 건의 반영값만 만든다. */
-export const calculateSupplyAmountRow = async (row, taxInfo, codes, applyWaStampRule = false) => {
+export const calculateSupplyAmountRow = async (row, taxInfo, codes, applyWaStampRule = false, dataEdit = false) => {
     const detailResponse = await axios.get(`/api/newcar/detail/${encodeURIComponent(row.serviceId)}`);
     const detail = detailResponse.data?.data;
     if (!detail?.dsNewCar) throw new Error('신규등록 상세정보가 없습니다.');
 
-    const uploadedCarName = [row.after?.model, row.after?.engine]
-        .filter(Boolean)
-        .join(' ')
-        .trim();
-	const uploadedCarPackage = String(row.after?.carPackage ?? detail.dsNewCar.CAR_PACKAGE ?? '').trim();
-	const uploadedEngine = String(row.after?.engine ?? '').trim();   
+    const uploadedCarName = dataEdit
+        ? String(row.after?.model ?? '').trim()
+        : [row.after?.model, row.after?.engine].filter(Boolean).join(' ').trim();
+    const uploadedCarPackage = dataEdit ? '' : String(row.after?.carPackage ?? detail.dsNewCar.CAR_PACKAGE ?? '').trim();
+    const resolvedCarName = uploadedCarName || detail.dsNewCar.CAR_NM;
+    const ecoYn = dataEdit
+        ? DATA_EDIT_ECO_YN_BY_MODEL.get(uploadedCarName)
+        : resolveUploadedEcoYn(resolvedCarName, uploadedCarPackage, String(row.after?.engine ?? '').trim());
+    if (dataEdit && !ecoYn) throw new Error('엑셀 양식에 등록된 모델을 선택해 주세요.');
+
     const baseNewCar = {
         ...detail.dsNewCar,
         BUY_AMT: row.buyAmt,
-        // 엑셀에서 모델/엔진이 바뀌었으면 변경 후 제원 기준으로 금액을 계산한다.
-		CAR_NM: uploadedCarName || detail.dsNewCar.CAR_NM,
-		CAR_PACKAGE: uploadedCarPackage,
-		ECO_YN: resolveUploadedEcoYn(
-		            uploadedCarName || detail.dsNewCar.CAR_NM,
-		            uploadedCarPackage,
-		            uploadedEngine
-		)
+        CAR_NM: resolvedCarName,
+        CAR_PACKAGE: uploadedCarPackage,
+        ECO_YN: ecoYn
     };
     const carName = String(baseNewCar.CAR_NM ?? '').trim();
     const baseAddress = String(baseNewCar.BASE_ADDRESS ?? '').trim();
@@ -175,7 +183,7 @@ const getStatusView = (status, note = '') => {
         return <span className="wa-grid-status progress"><LoaderCircle size={12} className="wa-spin" /> 계산중</span>;
     }
     if (status === STATUS.CALCULATED) return <span className="wa-grid-status done">확인완료</span>;
-    if (status === STATUS.APPLIED) return <span className="wa-grid-status done">수정완료</span>;
+    if (status === STATUS.APPLIED) return <span className="wa-grid-status done">{note || '수정완료'}</span>;
     if (status === STATUS.FAILED) {
         return (
             <div className="wa-supply-amount-result-error">
@@ -289,8 +297,10 @@ const WaSupplyAmountModal = ({
 
     // 확인 버튼에서만 실제 DB 반영을 수행한다. 업로드/비교 단계에서는 DB를 변경하지 않는다.
     const handleApply = async () => {
-        const changedRows = (rows || []).filter(row => row.status === 'CHANGED');
-        if (!changedRows.length) {
+        const rowsToApply = (rows || []).filter(row =>
+            row.status === 'CHANGED' || (!isSupplyAmount && row.status === 'UNCHANGED')
+        );
+        if (!rowsToApply.length) {
             closeResult();
             return;
         }
@@ -308,9 +318,9 @@ const WaSupplyAmountModal = ({
             const codes = { ...codeData, TUSE: detailCodeData?.TUSE || [] };
 
             const payload = [];
-            for (const row of changedRows) {
+            for (const row of rowsToApply) {
                 try {
-                    const calculated = await calculateSupplyAmountRow(row, taxInfo, codes, applyWaStampRule);
+                    const calculated = await calculateSupplyAmountRow(row, taxInfo, codes, applyWaStampRule, !isSupplyAmount);
                     payload.push({
                         ...calculated.applyRow,
                         before: row.before,
@@ -333,11 +343,14 @@ const WaSupplyAmountModal = ({
             await axios.post('/api/newcar/supply-amount-apply', payload, {
                 params: { amountOnly: isSupplyAmount }
             });
+            const appliedRowNumbers = new Set(rowsToApply.map(row => row.row));
             setRows(current => current.map(row => (
-                row.status === 'CHANGED' ? { ...row, status: STATUS.APPLIED, note: '반영 완료' } : row
+                appliedRowNumbers.has(row.row)
+                    ? { ...row, status: STATUS.APPLIED, note: row.status === 'UNCHANGED' ? '재계산 완료' : '수정완료' }
+                    : row
             )));
             setPhase('APPLIED');
-            setMessage('변경된 데이터가 저장되었습니다.');
+            setMessage(isSupplyAmount ? '변경된 데이터가 저장되었습니다.' : '금액을 다시 계산해 저장했습니다.');
             await onApplied?.();
         } catch (error) {
             const errorMessage = getErrorMessage(error, '데이터 수정 반영 중 오류가 발생했습니다.');

@@ -31,7 +31,7 @@ public class AttachImageController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> list(
             String workCd, String carNo, String startDate, String endDate,
             boolean missingReturnPlate, int page, int size, HttpSession session) {
-        return list(workCd, carNo, startDate, endDate, missingReturnPlate, false, page, size, session);
+        return list(workCd, carNo, startDate, endDate, missingReturnPlate, false, false, page, size, session);
     }
 
     @GetMapping
@@ -41,12 +41,13 @@ public class AttachImageController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(defaultValue = "false") boolean missingReturnPlate,
+            @RequestParam(defaultValue = "false") boolean missingPhotos,
             @RequestParam(defaultValue = "false") boolean allImages,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
             HttpSession session) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(service.list(
-                AuthUtil.getLoginUser(session), workCd, carNo, startDate, endDate, missingReturnPlate, allImages, page, size)));
+                AuthUtil.getLoginUser(session), workCd, carNo, startDate, endDate, missingReturnPlate, missingPhotos, allImages, page, size)));
     }
 
     @GetMapping("/{serviceId}/{slot:[1-6]}")

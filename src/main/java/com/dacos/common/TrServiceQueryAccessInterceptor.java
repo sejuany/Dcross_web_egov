@@ -11,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.StringJoiner;
 
@@ -31,6 +32,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import com.dacos.attach.AttachImageAccess;
 import com.dacos.auth.AuthController;
 import com.dacos.auth.dto.UserDto;
 import com.dacos.common.ServiceAccessGuard.ListAccessScope;
@@ -91,6 +93,11 @@ public class TrServiceQueryAccessInterceptor implements Interceptor {
     /** TR_SERVICE가 LEFT JOIN되어도 미사용 번호판 행은 SERVICE_ID가 없는 정상 공용 데이터다. */
     private static final Set<String> ALLOW_UNASSIGNED_ROWS_QUERY_IDS = Set.of(
             "com.dacos.numplateApp.mapper.NumPlateMapper.getNumPlateList");
+
+    private static final Set<String> ATTACH_IMAGE_QUERY_IDS = Set.of(
+            "com.dacos.attach.mapper.AttachImageMapper.getImages",
+            "com.dacos.attach.mapper.AttachImageMapper.countImages",
+            "com.dacos.attach.mapper.AttachImageMapper.getImageTarget");
 
     // 앱은 회원등급 대신 세션 전화번호로 담당 건/관할을 검증한다. 보조판 조회는 상세 권한 확인 후 호출된다.
     private static final Set<String> NUMPLATE_APP_QUERY_IDS = Set.of(
@@ -166,6 +173,10 @@ public class TrServiceQueryAccessInterceptor implements Interceptor {
             return invocation.proceed();
         }
 
+        if (hasAttachImageScope(statement.getId(), parameter, user, request)) {
+            return invocation.proceed();
+        }
+
         ListAccessScope scope = ServiceAccessGuard.listAccessScopeFor(user);
         if ("GLOBAL".equals(scope.scope())) {
             return invocation.proceed();
@@ -183,6 +194,25 @@ public class TrServiceQueryAccessInterceptor implements Interceptor {
 
         Object result = invocation.proceed();
         return filterResult(queryId, result, user, inputServiceIds, request);
+    }
+
+    private boolean hasAttachImageScope(
+            String queryId, Object parameter, UserDto user, HttpServletRequest request) {
+        if (!ATTACH_IMAGE_QUERY_IDS.contains(queryId)
+                || !(parameter instanceof Map<?, ?> params)
+                || !AttachImageAccess.canUse(user)) {
+            return false;
+        }
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (!("/api/attach/images".equals(path) || path.startsWith("/api/attach/images/"))) {
+            return false;
+        }
+
+        // These queries apply the partner scope in SQL, including to COUNT results without SERVICE_ID.
+        Map<String, Object> scope = new HashMap<>();
+        AttachImageAccess.applyScope(scope, user);
+        return scope.containsKey("SCOPE_COMPANIES")
+                && scope.entrySet().stream().allMatch(entry -> Objects.equals(entry.getValue(), params.get(entry.getKey())));
     }
 
     private boolean isProtectedSelect(MappedStatement statement) {

@@ -23,16 +23,30 @@ public final class AttachImageAccess {
 
     public static boolean canUse(UserDto user) {
         return user != null && !"NUMPLATE_APP".equals(user.getLOGIN_GB())
-                && (isStaff(user) || Set.of("DC001", "CB307", "CB407", "CB057").contains(Objects.toString(user.getCOMPANY_ID(), "")));
+                && (isStaff(user) || Set.of("DC001", "CB307", "CB407", "CB057", "CB053").contains(Objects.toString(user.getCOMPANY_ID(), "")));
+    }
+
+    public static int maxPhotoSlot(UserDto user) {
+        return switch (Objects.toString(user.getCOMPANY_ID(), "")) {
+            case "CB053", "CB057" -> 3;
+            case "CB307" -> 4;
+            default -> 6;
+        };
+    }
+
+    public static boolean hasStaffScope(UserDto user) {
+        return isStaff(user) && maxPhotoSlot(user) == 6;
     }
 
     public static void applyScope(Map<String, Object> param, UserDto user) {
-        if (isStaff(user) || "DC001".equals(user.getCOMPANY_ID())) return;
+        if (hasStaffScope(user) || "DC001".equals(user.getCOMPANY_ID())) return;
         String company = user.getCOMPANY_ID();
-        if ("CB057".equals(company)) {
-            param.put("VIEW_MODE", "HANA");
+        if ("CB057".equals(company) || "CB053".equals(company)) {
+            param.put("VIEW_MODE", "PARTNER_MODIFY");
             param.put("WORK_CD", "030");
-            param.put("SCOPE_COMPANIES", List.of("CB135"));
+            param.put("SCOPE_COMPANIES", List.of("CB057".equals(company) ? "CB135" : company));
+            String branch = Objects.toString(user.getBRANCH_ID(), "").trim();
+            if ("CB053".equals(company) && !branch.isEmpty()) param.put("SCOPE_BRANCH", branch);
         } else {
             param.put("VIEW_MODE", "KB");
             param.put("WORK_CD", "011");

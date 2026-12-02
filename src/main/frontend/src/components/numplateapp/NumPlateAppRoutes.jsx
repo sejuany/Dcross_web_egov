@@ -34,9 +34,6 @@ function NumPlateAppGuard({ children }) {
 }
 
 export default function NumPlateAppRoutes() {
-  const { user } = useAuth();
-  const company = user?.company_ID || user?.COMPANY_ID;
-  const accountWorkCd = company === 'CB057' ? '030' : ['CB307', 'CB407'].includes(company) ? '011' : undefined;
   return (
     <Routes>
       <Route path="login" element={<NumPlateAppLogin />} />
@@ -44,7 +41,7 @@ export default function NumPlateAppRoutes() {
       <Route element={<NumPlateAppGuard><NumPlateApp /></NumPlateAppGuard>}>
         {/* 기본 프로세스: 처리목록 → 처리건 입력/심사요청 → 처리결과조회 */}
         <Route index element={<ProcessList />} />
-        <Route path="images" element={<AttachImageList accountWorkCd={accountWorkCd} />} />
+        <Route path="images" element={<AttachImageList />} />
         <Route path="request/:serviceId" element={<NReqDetail />} />
         <Route path="status/:serviceId" element={<ProcessStatus />} />
         <Route path="returns" element={<ReturnList />} />

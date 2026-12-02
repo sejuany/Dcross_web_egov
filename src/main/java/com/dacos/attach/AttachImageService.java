@@ -59,6 +59,11 @@ public class AttachImageService {
 
     public Map<String, Object> list(UserDto user, String workCd, String carNo, String startDate,
             String endDate, boolean missingReturnPlate, boolean allImages, int page, int size) {
+        return list(user, workCd, carNo, startDate, endDate, missingReturnPlate, false, allImages, page, size);
+    }
+
+    public Map<String, Object> list(UserDto user, String workCd, String carNo, String startDate,
+            String endDate, boolean missingReturnPlate, boolean missingPhotos, boolean allImages, int page, int size) {
         AttachImageAccess.requireAccess(user);
         if (workCd == null || !Set.of("011", "030").contains(workCd)) throw new BusinessException("신청구분을 확인해 주세요.");
         if (!allImages && (page < 1 || !Set.of(10, 20, 50).contains(size))) {
@@ -69,6 +74,10 @@ public class AttachImageService {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
         LocalDate start = date(startDate, today);
         LocalDate end = date(endDate, today);
+        LocalDate firstSearchDate = today.minusMonths(6).plusDays(1);
+        if (start.isBefore(firstSearchDate) || end.isBefore(firstSearchDate)) {
+            throw new BusinessException("심사일은 " + firstSearchDate + "부터 조회할 수 있습니다.");
+        }
         if (start.isAfter(end)) throw new BusinessException("시작일은 종료일 이후일 수 없습니다.");
         if (allImages && ChronoUnit.DAYS.between(start, end) > 31) {
             throw new BusinessException("전체 이미지 확인은 최대 31일 이내로 조회해 주세요.");
@@ -79,7 +88,8 @@ public class AttachImageService {
         param.put("CAR_NO", keyword);
         param.put("START_DT", start.format(DateTimeFormatter.BASIC_ISO_DATE));
         param.put("END_DT", end.format(DateTimeFormatter.BASIC_ISO_DATE));
-        param.put("DIS_YN", missingReturnPlate);
+        param.put("DIS_YN", missingReturnPlate && AttachImageAccess.maxPhotoSlot(user) == 6);
+        param.put("MISSING_PHOTOS", missingPhotos);
         param.put("FIRST_ROW", allImages ? 1L : (page - 1L) * size + 1);
         param.put("LAST_ROW", allImages ? ALL_IMAGES_MAX_ROWS : (long) page * size);
         AttachImageAccess.applyScope(param, user);
@@ -96,8 +106,9 @@ public class AttachImageService {
         if (!isValidServiceId(serviceId) || slot < 1 || slot > 6) {
             throw new BusinessException("잘못된 사진 요청입니다.");
         }
-        logger.info("[NumPlateImage] request serviceId={} slot={}", serviceId, slot);
-        if (AttachImageAccess.isStaff(user)) {
+        requirePhotoSlot(user, slot);
+        //logger.info("[NumPlateImage] request serviceId={} slot={}", serviceId, slot);
+        if (AttachImageAccess.hasStaffScope(user)) {
             Map<String, Object> service = accessGuard.requireAccess(user, serviceId, ServiceAction.READ_ATTACHMENT);
             if (!Set.of("011", "030").contains(Objects.toString(service.get("WORK_CD"), ""))) {
                 logger.warn("[NumPlateImage] NOT_FOUND reason=UNSUPPORTED_WORK serviceId={} slot={}", serviceId, slot);
@@ -121,6 +132,7 @@ public class AttachImageService {
 
     public byte[] samsongImage(UserDto user, String serviceId) {
         AttachImageAccess.requireAccess(user);
+        requirePhotoSlot(user, 5);
         if (!isValidServiceId(serviceId)) throw new BusinessException("잘못된 사진 요청입니다.");
         if (AttachImageAccess.isStaff(user)) {
             Map<String, Object> service = accessGuard.requireAccess(user, serviceId, ServiceAction.READ_ATTACHMENT);
@@ -155,7 +167,8 @@ public class AttachImageService {
         if (!isValidServiceId(serviceId) || slot < 1 || slot > 6) {
             throw new BusinessException("잘못된 사진 업로드 요청입니다.");
         }
-        if (AttachImageAccess.isStaff(user)) {
+        requirePhotoSlot(user, slot);
+        if (AttachImageAccess.hasStaffScope(user)) {
             Map<String, Object> service = accessGuard.requireAccess(user, serviceId, ServiceAction.WRITE_ATTACHMENT);
             if (!Set.of("011", "030").contains(Objects.toString(service.get("WORK_CD"), ""))) {
                 throw new BusinessException("대상 접수 건을 찾을 수 없습니다.", 404);
@@ -163,7 +176,7 @@ public class AttachImageService {
         }
         Map<String, Object> target = findTarget(serviceId, user);
         if (target == null) throw new BusinessException("대상 접수 건을 찾을 수 없습니다.", 404);
-        if (!AttachImageAccess.isStaff(user) && Set.of("CB307", "CB407").contains(Objects.toString(user.getCOMPANY_ID(), ""))
+        if (!AttachImageAccess.hasStaffScope(user) && Set.of("CB307", "CB407").contains(Objects.toString(user.getCOMPANY_ID(), ""))
                 && slot <= 3 && "Y".equals(target.get("CARD_YN")) && !"Y".equals(target.get("CARD_PAY_YN"))) {
             throw new BusinessException("카드 납부 완료 후 번호판 사진을 등록해 주세요.", 409);
         }
@@ -179,6 +192,12 @@ public class AttachImageService {
                 Objects.toString(target.get("CAR_NO"), ""),
                 Objects.toString(target.get("RECEIVE_TEL_NO"), ""));
         return Map.of("serviceId", serviceId, "slot", slot, "smsSent", smsSent);
+    }
+
+    private static void requirePhotoSlot(UserDto user, int slot) {
+        if (slot > AttachImageAccess.maxPhotoSlot(user)) {
+            throw new BusinessException("이 사진에 접근할 권한이 없습니다.", 403);
+        }
     }
 
     private Map<String, Object> findTarget(String serviceId, UserDto user) {
