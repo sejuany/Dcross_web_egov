@@ -715,27 +715,33 @@ public class NumPlateService {
         param.put("IMAGE_FIELD", imageField(slot));
         Map<String, Object> stored = numPlateMapper.getProcessImage(param);
         String dbPath = stored == null ? "" : Objects.toString(stored.get("IMAGE_PATH"), "");
-        logger.info("[NumPlateImage] lookup serviceId={} slot={} rowFound={} imageDirectory={} dbPath=[{}]",
-                serviceId, slot, stored != null, imageDirectory, dbPath.replace('\r', '_').replace('\n', '_'));
-        if (!dbPath.isBlank()) {
-            Path candidate = resolveStoredImage(dbPath);
-            logger.info("[NumPlateImage] file serviceId={} slot={} resolvedPath={} regularFile={} readable={}",
-                    serviceId, slot, candidate, Files.isRegularFile(candidate), Files.isReadable(candidate));
-            if (Files.isRegularFile(candidate)) {
-                try {
-                    if (Files.size(candidate) > 10 * 1024 * 1024) throw new BusinessException("사진 용량이 너무 큽니다.");
-                    byte[] image = Files.readAllBytes(candidate);
-                    logger.info("[NumPlateImage] READ_OK serviceId={} slot={} bytes={}", serviceId, slot, image.length);
-                    return image;
-                } catch (IOException exception) {
-                    logger.warn("[NumPlateImage] READ_FAILED serviceId={} slot={} path={}; trying BLOB",
-                            serviceId, slot, candidate, exception);
+        logger.info("[NumPlateImage] lookup serviceId={} slot={} rowFound={} imageDirectory={} dbPath=[{}] imagePathYn={}",
+                serviceId, slot, stored != null, imageDirectory, dbPath.replace('\r', '_').replace('\n', '_'),
+                stored == null ? null : stored.get("IMAGE_PATH_YN"));
+        List<String> names = storedImageNames(dbPath, serviceId, slot);
+        for (String folder : List.of("", "legacy-numplate/")) {
+            int stage = folder.isEmpty() ? 1 : 2;
+            for (String name : names) {
+                Path candidate = containedImagePath(imageDirectory, folder + name);
+                logger.info("[NumPlateImage] file stage={} serviceId={} slot={} resolvedPath={} regularFile={} readable={}",
+                        stage, serviceId, slot, candidate, Files.isRegularFile(candidate), Files.isReadable(candidate));
+                if (Files.isRegularFile(candidate)) {
+                    try {
+                        if (Files.size(candidate) > 10 * 1024 * 1024) throw new BusinessException("사진 용량이 너무 큽니다.");
+                        byte[] image = Files.readAllBytes(candidate);
+                        if (image.length == 0) continue;
+                        logger.info("[NumPlateImage] READ_OK stage={} serviceId={} slot={} bytes={}", stage, serviceId, slot, image.length);
+                        return image;
+                    } catch (IOException exception) {
+                        logger.warn("[NumPlateImage] READ_FAILED stage={} serviceId={} slot={} path={}; trying next location",
+                                stage, serviceId, slot, candidate, exception);
+                    }
                 }
             }
         }
         byte[] blobImage = readStoredBlob(stored == null ? null : stored.get("IMAGE"));
         if (blobImage != null) {
-            logger.info("[NumPlateImage] BLOB_OK serviceId={} slot={} bytes={}", serviceId, slot, blobImage.length);
+            logger.info("[NumPlateImage] BLOB_OK stage=3 serviceId={} slot={} bytes={}", serviceId, slot, blobImage.length);
             return blobImage;
         }
         logger.warn("[NumPlateImage] NOT_FOUND reason=NO_FILE_OR_BLOB serviceId={} slot={}", serviceId, slot);
@@ -899,36 +905,23 @@ public class NumPlateService {
         }
     }
 
-    private Path resolveStoredImage(String dbPath) {
+    private List<String> storedImageNames(String dbPath, String serviceId, int slot) {
+        if (dbPath.isBlank()) return List.of(serviceId + "_" + slot + ".jpg", serviceId + "_" + slot + ".webp");
         String normalized = dbPath.trim().replace('\\', '/');
+        String relative = normalized;
         for (String prefix : new String[] { SHARED_IMAGE_PATH, "/web/upload/numplate/",
                 "/app/DaCOS/upload/numplate/", "D:/webapps/upload/numplate/",
-                imageDirectory.toString().replace('\\', '/') + "/" }) {
+                imageDirectory.toString().replace('\\', '/') + "/", "/web/numplate/images/",
+                "/app2/numplate/images/", "D:/webapps/numplate/images/" }) {
             if (normalized.startsWith(prefix)) {
-                return containedImagePath(imageDirectory, normalized.substring(prefix.length()));
+                relative = normalized.substring(prefix.length());
+                // 과거 Web 사진은 같은 이름의 다른 사진과 섞이지 않도록 출처를 유지한다.
+                if ("/web/numplate/images/".equals(prefix)) relative = "legacy-web/" + relative;
+                break;
             }
         }
-        for (String prefix : new String[] { "/web/numplate/images/", "/app2/numplate/images/",
-                "D:/webapps/numplate/images/" }) {
-            if (!normalized.startsWith(prefix)) continue;
-            String relative = normalized.substring(prefix.length());
-            String archive = prefix.startsWith("/web/") ? "legacy-web/" : "legacy-numplate/";
-            Path shared = containedImagePath(imageDirectory, archive + relative);
-            // 서로 다른 서버의 같은 파일명을 덮어쓰지 않고 원래 출처별로 이전한다.
-            boolean migrated = Files.isRegularFile(shared);
-            logger.info("[NumPlateImage] legacy sharedPath={} sharedFile={} originalRoot={}", shared, migrated, prefix);
-            return migrated ? shared
-                    : containedImagePath(Path.of(prefix).toAbsolutePath().normalize(), relative);
-        }
-        Path shared = containedImagePath(imageDirectory, normalized);
-        if (!normalized.contains("/") && !Files.isRegularFile(shared)) {
-            Path archived = containedImagePath(imageDirectory, "legacy-numplate/" + normalized);
-            if (Files.isRegularFile(archived)) return archived;
-            String oldRoot = System.getProperty("os.name", "").startsWith("Windows")
-                    ? "D:/webapps/numplate/images" : "/app2/numplate/images";
-            return containedImagePath(Path.of(oldRoot).toAbsolutePath().normalize(), normalized);
-        }
-        return shared;
+        if (relative.startsWith("legacy-numplate/")) relative = relative.substring("legacy-numplate/".length());
+        return List.of(relative);
     }
 
     private Path containedImagePath(Path root, String relative) {

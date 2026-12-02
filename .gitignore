@@ -101,3 +101,4 @@ postman/collections/DcrossPushRelay.postman_collection.json
 src/main/frontend/scripts/webpackDevServer.test.cjs
 config/dcross-dev.env
 config/
+config/dcross-dev.env

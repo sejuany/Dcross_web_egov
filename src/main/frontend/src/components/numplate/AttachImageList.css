@@ -16,7 +16,7 @@
 .attach-image-page button:disabled { cursor: default; opacity: .48; }
 .attach-image-page button:focus-visible, .attach-image-page input:focus-visible, .attach-image-page select:focus-visible, .attach-image-table-wrap:focus-visible { outline: 3px solid #68a4e6; outline-offset: 2px; }
 
-.attach-image-page-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px; background: #fff; border-bottom: 1px solid #dce4ed; }
+.attach-image-page-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 5px 24px; background: #fff; border-bottom: 1px solid #dce4ed; }
 .attach-image-heading { display: flex; align-items: center; gap: 13px; }
 .attach-image-heading-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #e9f1fb; color: #205f9d; }
 .attach-image-heading h1 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -.7px; }

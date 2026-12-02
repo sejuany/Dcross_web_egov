@@ -1552,14 +1552,17 @@
     </update>
 
     <resultMap id="processImageMap" type="map">
-        <result property="IMAGE" column="IMAGE" jdbcType="BLOB" javaType="byte[]"/>
+        <!-- MyBatis의 byte[] 별칭은 Byte[]이므로 원시 byte[] 별칭을 지정한다. -->
+        <result property="IMAGE" column="IMAGE" jdbcType="BLOB" javaType="_byte[]"/>
         <result property="IMAGE_PATH" column="IMAGE_PATH" jdbcType="VARCHAR" javaType="java.lang.String"/>
+        <result property="IMAGE_PATH_YN" column="IMAGE_PATH_YN" jdbcType="VARCHAR" javaType="java.lang.String"/>
     </resultMap>
 
     <!-- IMAGE_FIELD는 서비스에서 IMAGE1~6 중 하나로만 만든다. 화면 입력값을 직접 사용하지 않는다. -->
     <select id="getProcessImage" parameterType="map" resultMap="processImageMap">
         SELECT ${IMAGE_FIELD} AS IMAGE,
-               ${IMAGE_FIELD}_PATH AS IMAGE_PATH
+               ${IMAGE_FIELD}_PATH AS IMAGE_PATH,
+               IMAGE_PATH_YN
           FROM TR_NUMPLATE_IMAGES
          WHERE SERVICE_ID = #{SERVICE_ID}
     </select>

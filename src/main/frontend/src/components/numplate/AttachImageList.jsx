@@ -225,7 +225,7 @@ export default function AttachImageList({ accountWorkCd } = {}) {
       || (companyId === 'dacos' && (loginId.startsWith('dacos') || loginId.startsWith('call')))) ? 4 : 0;
   const requiredPhotos = photoSlots.slice(0, requiredImageCount);
   const [draft, setDraft] = useState(() => initialFilters(accountWorkCd));
-  const [query, setQuery] = useState(() => ({ ...initialFilters(accountWorkCd), page: 1, size: 10 }));
+  const [query, setQuery] = useState(() => ({ ...initialFilters(accountWorkCd), page: 1, size: 50 }));
   const [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
@@ -237,6 +237,20 @@ export default function AttachImageList({ accountWorkCd } = {}) {
   const [preview, setPreview] = useState(null);
   const requestRef = useRef(0);
   const tableRef = useRef(null);
+  const searchButtonRef = useRef(null);
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (!['/numplate/attach-image-list', '/numplateapp/images'].includes(window.location.pathname.replace(/\/+$/, ''))
+        || preview || event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229
+        || event.ctrlKey || event.altKey || event.metaKey || !['F2', 'Enter'].includes(event.key)) return;
+      if (event.key === 'Enter' && event.target.closest?.('button, a, textarea, [contenteditable], input[type="file"]')) return;
+      event.preventDefault();
+      searchButtonRef.current?.click();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [preview]);
 
   useEffect(() => {
     const requestId = ++requestRef.current;
@@ -326,11 +340,9 @@ export default function AttachImageList({ accountWorkCd } = {}) {
       <div className="attach-image-page-header">
         <div className="attach-image-heading">
           <span className="attach-image-heading-icon"><Camera size={23} aria-hidden="true" /></span>
-          <div><h1>탈부착 이미지 관리</h1><p>차량별 등록 사진을 확인하고 필요한 사진을 바로 업로드하세요.</p></div>
+          <div><h1>탈부착 이미지 관리</h1></div>
         </div>
-        <div className="attach-image-total" role="status" aria-live="polite">전체 <strong>{total.toLocaleString()}</strong>건</div>
       </div>
-
       <form className="attach-image-search" onSubmit={search} aria-label="탈부착 이미지 검색">
         <div className="attach-image-search-fields">
           <label className="attach-image-field">신청구분
@@ -353,7 +365,7 @@ export default function AttachImageList({ accountWorkCd } = {}) {
             </div>
           </div>
           <div className="attach-image-search-actions">
-            <button type="submit" className="attach-image-button attach-image-button-primary" disabled={loading}><Search size={17} aria-hidden="true" />조회</button>
+            <button ref={searchButtonRef} type="submit" className="attach-image-button attach-image-button-primary" disabled={loading} aria-keyshortcuts="F2 Enter"><Search size={17} aria-hidden="true" />조회(F2)</button>
             <button type="button" className="attach-image-button" disabled={loading} onClick={() => setRefresh((value) => value + 1)}><RefreshCw size={17} aria-hidden="true" />새로고침</button>
           </div>
         </div>
@@ -370,13 +382,13 @@ export default function AttachImageList({ accountWorkCd } = {}) {
       {error && <div className="attach-image-error" role="alert"><span>{error}</span><button type="button" onClick={() => setRefresh((value) => value + 1)}>다시 조회</button></div>}
 
       <div className="attach-image-results">
-        <div className="attach-image-results-bar">
-          <div><strong>{query.workCd === '030' ? '변경등록' : '이전등록'}</strong><span>{query.startDate} ~ {query.endDate}</span></div>
+        <div className="attach-image-results-bar">          
           {!query.allImages && (
             <label>표시 건수<select aria-label="페이지당 표시 건수" value={query.size} disabled={loading} onChange={(event) => setQuery((current) => ({ ...current, size: Number(event.target.value), page: 1 }))}>
-              <option value={10}>10건</option><option value={20}>20건</option><option value={50}>50건</option>
+              <option value={10}>10건</option><option value={20}>20건</option><option value={50}>50건</option>            
             </select></label>
           )}
+          <div className="attach-image-total" role="status" aria-live="polite">전체 <strong>{total.toLocaleString()}</strong>건</div>
         </div>
         <p className="attach-image-mobile-hint">표를 좌우로 움직여 모든 사진을 확인하세요.</p>
         <div className="attach-image-table-wrap" ref={tableRef} onScroll={handleTableScroll} tabIndex={0} role="region" aria-label="탈부착 이미지 조회 결과" aria-busy={loading}>
