@@ -22,6 +22,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.dacos.auth.dto.UserDto;
 import com.dacos.auth.AuthService;
 import com.dacos.attach.AttachImageAccess;
+import com.dacos.attach.AttachImageNetworkPolicy;
 import com.dacos.common.ApiResponse;
 import com.dacos.common.BusinessException;
 import com.dacos.common.util.AuthUtil;
@@ -52,14 +53,17 @@ public class NumPlateController {
     private final NumPlatePushService pushService;
     private final LoginSessionPolicy loginSessionPolicy;
     private final AuthService authService;
+    private final AttachImageNetworkPolicy imageNetworkPolicy;
 
     public NumPlateController(NumPlateService numPlateService, NumPlatePasskeyService passkeyService,
-            NumPlatePushService pushService, LoginSessionPolicy loginSessionPolicy, AuthService authService) {
+            NumPlatePushService pushService, LoginSessionPolicy loginSessionPolicy, AuthService authService,
+            AttachImageNetworkPolicy imageNetworkPolicy) {
         this.numPlateService = numPlateService;
         this.passkeyService = passkeyService;
         this.pushService = pushService;
         this.loginSessionPolicy = loginSessionPolicy;
         this.authService = authService;
+        this.imageNetworkPolicy = imageNetworkPolicy;
     }
 
     /** 담당자 휴대폰 번호와 비밀번호를 확인하고 번호판 앱 전용 세션을 생성한다. */
@@ -77,7 +81,7 @@ public class NumPlateController {
             if (!phone.isBlank()) throw new BusinessException("로그인 정보를 확인해 주세요.", 400);
             user = authService.authenticateNumPlateImageAccount(Objects.toString(request.get("userId"), ""),
                     Objects.toString(request.get("password"), ""), httpRequest.getRemoteAddr());
-            AttachImageAccess.requireAccess(user);
+            imageNetworkPolicy.requireAllowed(httpRequest, user);
         } else {
             if (!phone.isBlank() && !phone.matches("[0-9+()\\s-]+")) {
                 throw new BusinessException("휴대폰 번호를 확인해 주세요.", 401);
@@ -103,7 +107,7 @@ public class NumPlateController {
             loginSessionPolicy.invalidate(request, response, session);
             throw new BusinessException("로그인 세션이 만료되었습니다. 다시 로그인해 주세요.", 401);
         }
-        if (AttachImageAccess.isAppUser(user)) AttachImageAccess.requireAccess(user);
+        if (AttachImageAccess.isAppUser(user)) imageNetworkPolicy.requireAllowed(request, user);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(loginResponse(user, !AttachImageAccess.isAppUser(user) && passkeyService.hasRegisteredPasskey(user), session));
     }

@@ -5,11 +5,7 @@ server:
     session:
       cookie:
         http-only: true
-        same-site: lax
-    encoding:
-      charset: UTF-8
-      enabled: true
-      force: true
+        same-site: lax    
 
 logging:
   level:
@@ -31,6 +27,11 @@ spring:
       enabled: true # Java 21 가상 스레드 (성능 향상)
 
   servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+
     multipart:
       max-file-size: 20MB    # 업로드 파일 최대 크기
       max-request-size: 50MB # 요청 전체(여러 파일 포함) 최대 크기

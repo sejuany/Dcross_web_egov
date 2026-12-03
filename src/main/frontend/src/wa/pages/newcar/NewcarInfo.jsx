@@ -192,7 +192,7 @@ const EXEMPTION_DOCUMENT_INFO = {
         documents: [
             '장애인증명서 또는 장애인등록증(복지카드)'
         ],
-        note: `${JOINT_OWNER_DOCUMENT_NOTE}` + '\n장애정도가 심하지 않은 장애 중 기존 4급일 경우 장애정도결정서 필요'
+        note: `${JOINT_OWNER_DOCUMENT_NOTE}\n장애정도가 심하지 않은 장애 중 기존 4급일 경우 장애정도결정서 필요`
     },
     '02': {
         name: '5.18 민주화운동대상',

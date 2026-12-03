@@ -10,6 +10,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 @Component
 public class AttachImageAccessInterceptor implements HandlerInterceptor {
+    private final AttachImageNetworkPolicy networkPolicy;
+
+    public AttachImageAccessInterceptor(AttachImageNetworkPolicy networkPolicy) {
+        this.networkPolicy = networkPolicy;
+    }
+
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) return true;
@@ -18,7 +24,7 @@ public class AttachImageAccessInterceptor implements HandlerInterceptor {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         // 로그인 전에는 정적 앱 화면만 열고, 업무 API는 계정 권한을 확인한다.
         if (user == null && ("/numplateapp/images".equals(path) || "/numplate/attach-image-list".equals(path))) return true;
-        AttachImageAccess.requireAccess(user);
+        networkPolicy.requireAllowed(request, user);
         return true;
     }
 }

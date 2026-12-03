@@ -33,9 +33,13 @@ function initialFilters(workCd = '011') {
   return { workCd, carNo: '', startDate: today, endDate: today, missingReturnPlate: false, missingPhotos: false, allImages: false };
 }
 
-function imageUrl(serviceId, slot, version = 0) {
+function imageUrl(serviceId, slot, version = 0, thumbnail = false) {
   const base = `/api/attach/images/${encodeURIComponent(serviceId)}/${slot}`;
-  return version ? `${base}?v=${version}` : base;
+  const params = new URLSearchParams();
+  if (thumbnail) params.set('thumbnail', 'true');
+  if (version) params.set('v', version);
+  const query = params.toString();
+  return query ? `${base}?${query}` : base;
 }
 
 function hasSavedImage(row, slot) {
@@ -58,7 +62,7 @@ function PhotoCell({ row, photo, version = 0, onOpen, onUploaded }) {
   const inputRef = useRef(null);
   const uploadable = canUploadSlot(row, photo);
   const saved = hasSavedImage(row, photo.slot);
-  const serverSource = imageUrl(row.SERVICE_ID, photo.slot, version);
+  const serverSource = imageUrl(row.SERVICE_ID, photo.slot, version, true);
   const activeSource = previewUrl || serverSource;
   const showImage = Boolean(previewUrl) || (saved && !failed);
 
@@ -132,12 +136,13 @@ function PhotoCell({ row, photo, version = 0, onOpen, onUploaded }) {
           type="button"
           className={`attach-image-thumbnail${previewUrl ? ' attach-image-thumbnail-staged' : ''}`}
           aria-label={`${row.CAR_NO || row.SERVICE_ID} ${photo.label} 사진 확대`}
-          onClick={() => onOpen({ source: activeSource, label: photo.label, row })}
+          onClick={() => onOpen({ source: previewUrl || imageUrl(row.SERVICE_ID, photo.slot, version), label: photo.label, row })}
         >
           <img
             src={activeSource}
             alt={`${row.CAR_NO || row.SERVICE_ID} ${photo.label}`}
             loading="lazy"
+            decoding="async"
             onError={() => { if (!previewUrl) setFailed(true); }}
           />
           {previewUrl && <span className="attach-image-staged-badge">선택됨</span>}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Camera, Bell, BellRing, ClipboardList, PackageCheck, UserRound } from 'lucide-react';
+import { Bell, BellRing, ClipboardList, PackageCheck, UserRound } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import NumPlateSimpleList from './NumPlateSimpleList';
 import PushNotice from './PushNotice';

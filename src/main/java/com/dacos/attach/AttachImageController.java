@@ -51,13 +51,15 @@ public class AttachImageController {
     }
 
     @GetMapping("/{serviceId}/{slot:[1-6]}")
-    public ResponseEntity<byte[]> image(@PathVariable String serviceId, @PathVariable int slot, HttpSession session) {
-        return imageResponse(service.image(AuthUtil.getLoginUser(session), serviceId, slot));
+    public ResponseEntity<byte[]> image(@PathVariable String serviceId, @PathVariable int slot,
+            @RequestParam(defaultValue = "false") boolean thumbnail, HttpSession session) {
+        return imageResponse(service.image(AuthUtil.getLoginUser(session), serviceId, slot), thumbnail);
     }
 
     @GetMapping("/{serviceId}/samsong")
-    public ResponseEntity<byte[]> samsongImage(@PathVariable String serviceId, HttpSession session) {
-        return imageResponse(service.samsongImage(AuthUtil.getLoginUser(session), serviceId));
+    public ResponseEntity<byte[]> samsongImage(@PathVariable String serviceId,
+            @RequestParam(defaultValue = "false") boolean thumbnail, HttpSession session) {
+        return imageResponse(service.samsongImage(AuthUtil.getLoginUser(session), serviceId), thumbnail);
     }
 
     @PostMapping(value = "/{serviceId}/{slot:[1-6]}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -71,8 +73,9 @@ public class AttachImageController {
                 AuthUtil.getLoginUser(session), serviceId, slot, file, sendDriveReadySms)));
     }
 
-    private static ResponseEntity<byte[]> imageResponse(byte[] image) {
+    private static ResponseEntity<byte[]> imageResponse(byte[] image, boolean thumbnail) {
+        byte[] content = thumbnail ? AttachImageThumbnail.create(image) : image;
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .contentType(NumPlateService.imageMediaType(image)).body(image);
+                .contentType(NumPlateService.imageMediaType(content)).body(content);
     }
 }
