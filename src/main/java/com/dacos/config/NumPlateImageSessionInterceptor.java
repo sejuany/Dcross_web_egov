@@ -14,7 +14,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-/** 비밀번호로 시작한 이미지 전용 세션을 일반 ERP 권한으로 사용할 수 없게 한다. */
+/** 배포 전에 발급된 공용 세션의 이미지 관리 계정이 다른 서비스의 권한을 얻지 못하게 한다. */
 @Component
 public class NumPlateImageSessionInterceptor implements HandlerInterceptor {
     private final LoginSessionPolicy sessionPolicy;
@@ -30,20 +30,18 @@ public class NumPlateImageSessionInterceptor implements HandlerInterceptor {
                 || !(session.getAttribute(AuthController.SESSION_USER) instanceof UserDto user)
                 || !AttachImageAccess.isAppUser(user)) return true;
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        // ERP 로그인은 새 자격 증명을 검증한 뒤 기존 세션을 교체한다.
-        if ("POST".equals(request.getMethod()) && path.equals("/api/login")) return true;
+        // 기존 이미지 사용자가 ERP 또는 매니저의 새 자격 증명으로 로그인할 수 있다.
+        boolean post = "POST".equals(request.getMethod());
+        if (post && (path.equals("/api/login") || path.equals("/api/numplateapp/login")
+                || path.equals("/api/numplateapp/passkeys/login/options")
+                || path.equals("/api/numplateapp/passkeys/login/verify"))) return true;
         if (sessionPolicy.isExpired(session)) {
             sessionPolicy.invalidate(request, response, session);
             return reject(response, 401);
         }
         boolean read = "GET".equals(request.getMethod()) && (
-                path.equals("/api/numplateapp/session") || path.equals("/api/csrf-token")
-                || path.equals("/api/attach/images")
-                || path.matches("/api/attach/images/[A-Za-z0-9-]{1,40}/([1-6]|samsong)"));
-        boolean write = "POST".equals(request.getMethod()) && (
-                path.equals("/api/logout")
-                || path.matches("/api/attach/images/[A-Za-z0-9-]{1,40}/[1-6]"));
-        if (read || write) return true;
+                path.equals("/api/numplateapp/session") || path.equals("/api/csrf-token"));
+        if (read || (post && path.equals("/api/logout"))) return true;
         return reject(response, 403);
     }
 

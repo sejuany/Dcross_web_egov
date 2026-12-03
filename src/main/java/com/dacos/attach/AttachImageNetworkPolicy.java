@@ -66,7 +66,7 @@ public class AttachImageNetworkPolicy {
         }
         // 사진마다 허용 로그가 반복되지 않도록 로그인과 목록 조회 성공만 기록한다.
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        if ("/api/numplateapp/login".equals(path) || "/api/attach/images".equals(path)) {
+        if ((AttachImageSessionService.API_PATH + "/login").equals(path) || AttachImageSessionService.API_PATH.equals(path)) {
             logger.info("[AttachImageIP] ALLOWED companyId={} codeId={} clientIp={} peerIp={}",
                     companyId, codeId, client, peer);
         }

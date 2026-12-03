@@ -20,9 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.dacos.auth.dto.UserDto;
-import com.dacos.auth.AuthService;
-import com.dacos.attach.AttachImageAccess;
-import com.dacos.attach.AttachImageNetworkPolicy;
 import com.dacos.common.ApiResponse;
 import com.dacos.common.BusinessException;
 import com.dacos.common.util.AuthUtil;
@@ -52,18 +49,12 @@ public class NumPlateController {
     private final NumPlatePasskeyService passkeyService;
     private final NumPlatePushService pushService;
     private final LoginSessionPolicy loginSessionPolicy;
-    private final AuthService authService;
-    private final AttachImageNetworkPolicy imageNetworkPolicy;
-
     public NumPlateController(NumPlateService numPlateService, NumPlatePasskeyService passkeyService,
-            NumPlatePushService pushService, LoginSessionPolicy loginSessionPolicy, AuthService authService,
-            AttachImageNetworkPolicy imageNetworkPolicy) {
+            NumPlatePushService pushService, LoginSessionPolicy loginSessionPolicy) {
         this.numPlateService = numPlateService;
         this.passkeyService = passkeyService;
         this.pushService = pushService;
         this.loginSessionPolicy = loginSessionPolicy;
-        this.authService = authService;
-        this.imageNetworkPolicy = imageNetworkPolicy;
     }
 
     /** 담당자 휴대폰 번호와 비밀번호를 확인하고 번호판 앱 전용 세션을 생성한다. */
@@ -75,20 +66,15 @@ public class NumPlateController {
             HttpSession session) {
         boolean rememberMe = rememberMe(request);
         if (request == null) throw new BusinessException("로그인 정보를 확인해 주세요.", 401);
-        String phone = Objects.toString(request.get("phone"), "");
-        UserDto user;
         if (request.containsKey("userId")) {
-            if (!phone.isBlank()) throw new BusinessException("로그인 정보를 확인해 주세요.", 400);
-            user = authService.authenticateNumPlateImageAccount(Objects.toString(request.get("userId"), ""),
-                    Objects.toString(request.get("password"), ""), httpRequest.getRemoteAddr());
-            imageNetworkPolicy.requireAllowed(httpRequest, user);
-        } else {
-            if (!phone.isBlank() && !phone.matches("[0-9+()\\s-]+")) {
-                throw new BusinessException("휴대폰 번호를 확인해 주세요.", 401);
-            }
-            user = numPlateService.loginManager(request);
+            throw new BusinessException("탈부착 이미지 관리는 전용 로그인 화면에서 접속해 주세요.", 400);
         }
-        boolean passkeyRegistered = !AttachImageAccess.isAppUser(user) && passkeyService.hasRegisteredPasskey(user);
+        String phone = Objects.toString(request.get("phone"), "");
+        if (!phone.isBlank() && !phone.matches("[0-9+()\\s-]+")) {
+            throw new BusinessException("휴대폰 번호를 확인해 주세요.", 401);
+        }
+        UserDto user = numPlateService.loginManager(request);
+        boolean passkeyRegistered = passkeyService.hasRegisteredPasskey(user);
         loginSessionPolicy.establishNumPlate(user, rememberMe, httpRequest, httpResponse, session);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(loginResponse(user, passkeyRegistered, session));
@@ -100,16 +86,15 @@ public class NumPlateController {
             HttpServletRequest request, HttpServletResponse response) {
         HttpSession session = request.getSession(false);
         if (session == null || !(session.getAttribute("user") instanceof UserDto user)
-                || (!"NUMPLATE_APP".equals(user.getLOGIN_GB()) && !AttachImageAccess.isAppUser(user))) {
+                || !"NUMPLATE_APP".equals(user.getLOGIN_GB())) {
             throw new BusinessException("번호판 앱 로그인이 필요합니다.", 401);
         }
         if (loginSessionPolicy.isExpired(session)) {
             loginSessionPolicy.invalidate(request, response, session);
             throw new BusinessException("로그인 세션이 만료되었습니다. 다시 로그인해 주세요.", 401);
         }
-        if (AttachImageAccess.isAppUser(user)) imageNetworkPolicy.requireAllowed(request, user);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(loginResponse(user, !AttachImageAccess.isAppUser(user) && passkeyService.hasRegisteredPasskey(user), session));
+                .body(loginResponse(user, passkeyService.hasRegisteredPasskey(user), session));
     }
 
     /** 비밀번호 로그인된 계정에 현재 기기의 Face ID/Touch ID 패스키를 등록한다. */
@@ -132,7 +117,6 @@ public class NumPlateController {
     @PostMapping(value = "/numplateapp/passkeys/login/options", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<String> startPasskeyLogin(
             @RequestBody(required = false) Map<String, Object> request, HttpSession session) {
-        rejectImagePasskeySession(session);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(passkeyService.startLogin(session, rememberMe(request)));
     }
@@ -143,7 +127,6 @@ public class NumPlateController {
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse,
             HttpSession session) {
-        rejectImagePasskeySession(session);
         NumPlatePasskeyService.VerifiedLogin verified = passkeyService.finishLogin(response.toString(), session);
         UserDto user = verified.user();
         loginSessionPolicy.establishNumPlate(user, verified.rememberMe(), httpRequest, httpResponse, session);
@@ -494,12 +477,6 @@ public class NumPlateController {
         response.put("passkeyRegistered", passkeyRegistered);
         response.put("session", loginSessionPolicy.describe(session));
         return response;
-    }
-
-    private void rejectImagePasskeySession(HttpSession session) {
-        if (session.getAttribute("user") instanceof UserDto user && AttachImageAccess.isAppUser(user)) {
-            throw new BusinessException("이미지 관리 계정은 아이디와 비밀번호로 로그인해 주세요.", 403);
-        }
     }
 
     private boolean rememberMe(Map<String, Object> request) {

@@ -191,16 +191,35 @@
 			WHERE LOGIN_ID=#{LOGIN_ID}
 	</update>		
 	
-	<update id="increaseLoginErrorCount">
-    	UPDATE TM_MEMBER_MT
-	       SET ERROR_COUNT = TO_CHAR(NVL(TO_NUMBER(ERROR_COUNT), 0) + 1),
-	           USE_YN = CASE
-	                        WHEN NVL(TO_NUMBER(ERROR_COUNT), 0) + 1 >= 5 THEN 'N'
-	                        ELSE USE_YN
-	                    END,
-	           UPD_USER = #{userId},
-	           UPD_DATE = SYSDATE
-	     WHERE LOGIN_ID = #{userId}
+	<update id="increaseLoginErrorCount" statementType="CALLABLE">
+	    BEGIN
+	        UPDATE TM_MEMBER_MT
+	           SET ERROR_COUNT = TO_CHAR(NVL(TO_NUMBER(ERROR_COUNT), 0) + 1),
+	               USE_YN = CASE
+	                            WHEN NVL(TO_NUMBER(ERROR_COUNT), 0) + 1 >= 5 THEN 'N'
+	                            ELSE USE_YN
+	                        END,
+	               UPD_USER = #{userId},
+	               UPD_DATE = SYSDATE
+	         WHERE LOGIN_ID = #{userId}
+	           AND USE_YN = 'Y';
+
+	        IF SQL%ROWCOUNT > 0 THEN
+	            UPDATE TM_MEMBER_DT
+	               SET USE_YN = 'N',
+	                   UPD_USER = #{userId},
+	                   UPD_DATE = SYSDATE
+	             WHERE LOGIN_ID = #{userId}
+	               AND MEMBER_ID = #{userId}
+	               AND USE_YN = 'Y'
+	               AND EXISTS (
+	                   SELECT 1
+	                     FROM TM_MEMBER_MT
+	                    WHERE LOGIN_ID = #{userId}
+	                      AND USE_YN = 'N'
+	               );
+	        END IF;
+	    END;
 	</update>
 	
 	<update id="resetLoginErrorCount">

@@ -9,6 +9,7 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import com.dacos.attach.AttachImageSessionService;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -48,11 +49,14 @@ public class WebConfig implements WebMvcConfigurer {
     }
     @Override
     public void addInterceptors(@NonNull InterceptorRegistry registry) {
-        registry.addInterceptor(imageAccessInterceptor).addPathPatterns("/api/attach/images", "/api/attach/images/**", "/numplateapp/images", "/numplate/attach-image-list");
-        registry.addInterceptor(imageSessionInterceptor).addPathPatterns("/api/**");
+        String imageApi = AttachImageSessionService.API_PATH;
+        registry.addInterceptor(imageAccessInterceptor).addPathPatterns(imageApi, imageApi + "/**");
+        registry.addInterceptor(imageSessionInterceptor).addPathPatterns("/api/**").excludePathPatterns(imageApi, imageApi + "/**");
         registry.addInterceptor(sessionAuthInterceptor)
                 .addPathPatterns("/api/**")
                 .excludePathPatterns(
+                        imageApi,
+                        imageApi + "/**",
                         "/api/login",
                         "/api/numplateapp/login",
                         "/api/numplateapp/passkeys/login/options",

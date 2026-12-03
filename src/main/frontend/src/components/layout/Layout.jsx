@@ -6,6 +6,7 @@ import { LogOut, Settings, Bell, ChevronRight, X, ClipboardList } from 'lucide-r
 import { useTabs } from '../../context/TabContext';
 import { useAuth } from '../../context/AuthContext';
 import { protectedRouteComponents } from '../../routes/AppRouteRegistry';
+import { ATTACH_IMAGE_LIST, LEGACY_ATTACH_IMAGE_LIST } from '../../security/attachImageScope';
 import AppSwitcher from '../common/AppSwitcher';
 import './Layout.css';
 const getValue = (row, key) => {
@@ -245,7 +246,13 @@ const Sidebar = ({ activeCategory, menuConfig }) => {
                         <li
                             key={item.id}
                             className="menu-item"
-                            onClick={() => addTab(item.id, item.title, item.path)}
+                            onClick={() => {
+                                if ([ATTACH_IMAGE_LIST, LEGACY_ATTACH_IMAGE_LIST].includes(item.path)) {
+                                    window.open(ATTACH_IMAGE_LIST, '_blank', 'noopener');
+                                } else {
+                                    addTab(item.id, item.title, item.path);
+                                }
+                            }}
                         >
                             <ChevronRight size={14} /> {item.title}
                         </li>
@@ -347,7 +354,6 @@ const Layout = ({ children }) => {
 
     const getTitleByPath = useCallback((path) => {
         if (path === '/home') return '홈';
-        if (path === '/numplate/attach-image-list') return '탈부착 이미지 관리';
 
         const menuItems = Object.values(menuConfig || {}).flat();
         const menu = menuItems.find(item => item.path === path);

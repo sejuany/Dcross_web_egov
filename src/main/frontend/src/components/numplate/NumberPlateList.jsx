@@ -11,6 +11,7 @@ import { useAuth } from '../../context/AuthContext';
 import ErpSection from '../common/ErpSection';
 import ErpField from '../common/ErpField';
 import CommonMultiSelect from '../common/CommonMultiSelect';
+import { ATTACH_IMAGE_LIST } from '../../security/attachImageScope';
 
 // Register AG Grid modules
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -403,7 +404,7 @@ const NumberPlateList = () => {
                 </div>
                 <div className="toolbar-right">
                     {['UA', 'UC', 'UU'].includes(user?.member_GB || user?.MEMBER_GB) && (
-                        <button type="button" className="btn-status" onClick={() => navigate('/numplate/attach-image-list')}>
+                        <button type="button" className="btn-status" onClick={() => window.open(ATTACH_IMAGE_LIST, '_blank', 'noopener')}>
                             탈부착 이미지 관리
                         </button>
                     )}

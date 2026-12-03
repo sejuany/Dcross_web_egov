@@ -33,6 +33,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import com.dacos.attach.AttachImageAccess;
+import com.dacos.attach.AttachImageSessionService;
 import com.dacos.auth.AuthController;
 import com.dacos.auth.dto.UserDto;
 import com.dacos.common.ServiceAccessGuard.ListAccessScope;
@@ -488,6 +489,9 @@ public class TrServiceQueryAccessInterceptor implements Interceptor {
     }
 
     private UserDto sessionUser(HttpServletRequest request) {
+        if (AttachImageSessionService.isImageApi(request)) {
+            return AttachImageSessionService.requestUser(request);
+        }
         HttpSession session = request.getSession(false);
         if (session == null) {
             return null;

@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
+import com.dacos.attach.AttachImageSessionService;
 import com.dacos.auth.AuthController;
 import com.dacos.auth.dto.UserDto;
 
@@ -67,6 +68,16 @@ public class CsrfProtectionInterceptor implements HandlerInterceptor {
         }
 
         String requestUri = request.getRequestURI();
+        if (AttachImageSessionService.isImageApi(request)) {
+            String path = requestUri.substring(request.getContextPath().length());
+            boolean login = "POST".equals(request.getMethod()) && (AttachImageSessionService.API_PATH + "/login").equals(path);
+            String sessionToken = AttachImageSessionService.requestCsrfToken(request);
+            if (isTrustedRequestOrigin(request) && (login || csrfTokenService.matchesToken(sessionToken, request.getHeader(HEADER_NAME)))) {
+                return true;
+            }
+            logger.warn("[CSRF] 탈부착 이미지 요청 차단 - uri: {}, origin: {}", requestUri, safeOriginForLog(request.getHeader("Origin")));
+            return reject(response);
+        }
         if (PRE_AUTH_PATHS.contains(requestUri)
                 || requestUri.startsWith("/api/customer/")
                 || requestUri.startsWith("/api/internal/")) {

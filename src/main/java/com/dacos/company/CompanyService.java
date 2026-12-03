@@ -439,10 +439,10 @@ public class CompanyService {
         validateMemberInfo(memberInfo);
 
         /*
-         * 기존 Dcross memberService.updMemberWork 순서
+         * 회원 기본정보 및 업무권한 저장 순서
          * 1. TR_ACCOUNT_AUTH 변경이력 저장
-         * 2. TM_MEMBER_DT 수정
-         * 3. TM_MEMBER_MT 수정
+         * 2. TM_MEMBER_MT 수정
+         * 3. TM_MEMBER_DT 수정
          * 4. TM_WORK_MB 삭제
          * 5. 업무권한 5개 재등록
          */
@@ -453,8 +453,11 @@ public class CompanyService {
 
         companyMapper.insertAccountAuthHistory(history);
 
-        companyMapper.updateCompanyUserDetail(memberInfo);
-        companyMapper.updateCompanyUserMaster(memberInfo);
+        // 로그인 실패 처리와 같은 순서로 회원 행을 갱신한다.
+        if (companyMapper.updateCompanyUserMaster(memberInfo) != 1
+                || companyMapper.updateCompanyUserDetail(memberInfo) != 1) {
+            throw new BusinessException("저장할 회원 정보를 확인할 수 없습니다.", 409);
+        }
         
         /*
          * TM_MEMBER_ETC 이메일 저장

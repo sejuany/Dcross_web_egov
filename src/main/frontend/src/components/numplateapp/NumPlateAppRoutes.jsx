@@ -13,8 +13,7 @@ import NotificationCenter from './NotificationCenter';
 import PushDiagnostics from './PushDiagnostics';
 import MyPage from './MyPage';
 import IdCardUpload from './IdCardUpload';
-import AttachImageList from '../numplate/AttachImageList';
-import { isNumPlateUser, isImageManagementUser, numPlateHome } from './numplateAuth';
+import { isNumPlateUser } from './numplateAuth';
 
 // 번호판 앱 전용 로그인으로 만든 세션만 하위 업무 화면에 접근할 수 있다.
 function NumPlateAppGuard({ children }) {
@@ -25,10 +24,6 @@ function NumPlateAppGuard({ children }) {
   }
   if (!isNumPlateUser(user)) {
     return <Navigate replace to="/numplateapp/login" state={{ from: location.pathname + location.search }} />;
-  }
-  const imageRoute = location.pathname.replace(/\/+$/, '') === '/numplateapp/images';
-  if (isImageManagementUser(user) !== imageRoute) {
-    return <Navigate replace to={numPlateHome(user)} />;
   }
   return children;
 }
@@ -41,7 +36,6 @@ export default function NumPlateAppRoutes() {
       <Route element={<NumPlateAppGuard><NumPlateApp /></NumPlateAppGuard>}>
         {/* 기본 프로세스: 처리목록 → 처리건 입력/심사요청 → 처리결과조회 */}
         <Route index element={<ProcessList />} />
-        <Route path="images" element={<AttachImageList />} />
         <Route path="request/:serviceId" element={<NReqDetail />} />
         <Route path="status/:serviceId" element={<ProcessStatus />} />
         <Route path="returns" element={<ReturnList />} />

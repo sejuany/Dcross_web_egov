@@ -70,7 +70,7 @@ public interface AuthMapper {
     
     int mergeMemberEtc(Map<String, Object> param);
     
-    int increaseLoginErrorCount(@Param("userId") String userId);
+    void increaseLoginErrorCount(@Param("userId") String userId);
 
     int resetLoginErrorCount(@Param("userId") String userId);
 

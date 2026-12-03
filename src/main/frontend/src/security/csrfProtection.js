@@ -1,10 +1,12 @@
 import axios from 'axios';
+import { ATTACH_IMAGE_API, isAttachImageApiPath } from './attachImageScope';
 
 const CSRF_HEADER = 'X-CSRF-TOKEN';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
 const PRE_AUTH_PATHS = new Set([
   '/api/login',
   '/api/numplateapp/login',
+  `${ATTACH_IMAGE_API}/login`,
   '/api/numplateapp/passkeys/login/options',
   '/api/numplateapp/passkeys/login/verify',
   '/api/numplateapp/id-card',
@@ -61,29 +63,28 @@ const resetCsrfToken = () => {
   csrfTokenPromise = null;
 };
 
+const fetchCsrfToken = async (path) => {
+  const response = await originalFetch(path, {
+    method: 'GET',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers: { Accept: 'application/json' },
+  });
+  if (response.status === 401) return null;
+  if (!response.ok) throw new Error('CSRF 토큰을 발급받지 못했습니다.');
+  const body = await response.json();
+  if (!body?.token) throw new Error('CSRF 토큰 응답이 올바르지 않습니다.');
+  return body.token;
+};
+
 const loadCsrfToken = async () => {
   if (csrfToken) {
     return csrfToken;
   }
   if (!csrfTokenPromise) {
-    csrfTokenPromise = originalFetch('/api/csrf-token', {
-      method: 'GET',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: { Accept: 'application/json' },
-    })
-      .then(async (response) => {
-        if (response.status === 401) {
-          return null;
-        }
-        if (!response.ok) {
-          throw new Error('CSRF 토큰을 발급받지 못했습니다.');
-        }
-        const body = await response.json();
-        if (!body?.token) {
-          throw new Error('CSRF 토큰 응답이 올바르지 않습니다.');
-        }
-        csrfToken = body.token;
+    csrfTokenPromise = fetchCsrfToken('/api/csrf-token')
+      .then((token) => {
+        csrfToken = token;
         return csrfToken;
       })
       .finally(() => {
@@ -93,12 +94,16 @@ const loadCsrfToken = async () => {
   return csrfTokenPromise;
 };
 
+// 이미지 전용 쿠키는 다른 이미지 탭에서도 바뀔 수 있으므로 POST 직전에 해당 세션의 토큰을 읽는다.
+const csrfTokenFor = (path) => isAttachImageApiPath(path)
+  ? fetchCsrfToken(`${ATTACH_IMAGE_API}/csrf-token`) : loadCsrfToken();
+
 axios.interceptors.request.use(async (config) => {
   if (!isProtectedApiRequest(config.url, config.method)) {
     return config;
   }
 
-  const token = await loadCsrfToken();
+  const token = await csrfTokenFor(requestInfo(config.url).path);
   if (token) {
     config.headers = config.headers || {};
     config.headers[CSRF_HEADER] = token;
@@ -115,7 +120,7 @@ axios.interceptors.response.use(
     return response;
   },
   (error) => {
-    if (error?.response?.status === 401) {
+    if (error?.response?.status === 401 && !isAttachImageApiPath(requestInfo(error.config?.url).path)) {
       resetCsrfToken();
     }
     return Promise.reject(error);
@@ -124,10 +129,11 @@ axios.interceptors.response.use(
 
 window.fetch = async (input, init = {}) => {
   const method = init.method || (input instanceof Request ? input.method : 'GET');
+  const { path } = requestInfo(input);
   let options = init;
 
   if (isProtectedApiRequest(input, method)) {
-    const token = await loadCsrfToken();
+    const token = await csrfTokenFor(path);
     if (token) {
       const headers = new Headers(input instanceof Request ? input.headers : undefined);
       new Headers(init.headers || {}).forEach((value, key) => headers.set(key, value));
@@ -137,8 +143,7 @@ window.fetch = async (input, init = {}) => {
   }
 
   const response = await originalFetch(input, options);
-  const path = requestInfo(input).path;
-  if (response.status === 401 || AUTH_LIFECYCLE_PATHS.has(path)) {
+  if (!isAttachImageApiPath(path) && (response.status === 401 || AUTH_LIFECYCLE_PATHS.has(path))) {
     resetCsrfToken();
   }
   return response;

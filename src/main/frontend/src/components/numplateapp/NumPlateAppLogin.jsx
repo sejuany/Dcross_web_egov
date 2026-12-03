@@ -4,7 +4,8 @@ import axios from 'axios';
 import { useAuth } from '../../context/AuthContext';
 import NumPlateSessionStatus from './NumPlateSessionStatus';
 import NumPlateLoginGuide from './NumPlateLoginGuide';
-import { isNumPlateUser, isImageManagementUser, numPlateHome } from './numplateAuth';
+import { isNumPlateUser, isImageManagementUser } from './numplateAuth';
+import { ATTACH_IMAGE_API, ATTACH_IMAGE_LIST, ATTACH_IMAGE_LOGIN } from '../../security/attachImageScope';
 import './NumPlateApp.css';
 
 const isMobileDevice = () => navigator.userAgentData?.mobile
@@ -59,13 +60,12 @@ const encodeCredential = (credential) => {
 };
 
 /** 매니저 휴대폰 로그인과 권한이 확인된 기존 계정 로그인을 제공한다. */
-export default function NumPlateAppLogin() {
+export default function NumPlateAppLogin({ imageManagement = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, login, numPlateSessionLoading, numPlateSessionError, retryNumPlateSession } = useAuth();
   const [form, setForm] = useState({ phone: '', password: '' });
   const [accountForm, setAccountForm] = useState({ userId: '', password: '' });
-  const [loginMode, setLoginMode] = useState('manager');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [passkeySupported, setPasskeySupported] = useState(false);
@@ -73,27 +73,28 @@ export default function NumPlateAppLogin() {
   const [guideOpen, setGuideOpen] = useState(false);
   const requestedPath = location.state?.from;
   const desktopLogin = !isMobileDevice();
-  const managementLogin = desktopLogin && loginMode === 'images';
+  const managementLogin = imageManagement;
+  const signedIn = managementLogin ? isImageManagementUser(user) : isNumPlateUser(user);
   const activeForm = managementLogin ? accountForm : form;
   const nextPath = typeof requestedPath === 'string' && requestedPath.startsWith('/numplateapp/')
-    && !/^\/numplateapp\/(login|images)(?:[/?#]|$)/.test(requestedPath)
+    && !/^\/numplateapp\/(login2?|images)(?:[/?#]|$)/.test(requestedPath)
     ? requestedPath : '/numplateapp';
-  const destination = (loggedInUser) => isImageManagementUser(loggedInUser) ? numPlateHome(loggedInUser) : nextPath;
+  const destination = managementLogin ? ATTACH_IMAGE_LIST : nextPath;
 
   useEffect(() => {
     // 이미 전용 세션이 있으면 로그인 화면을 다시 보여주지 않는다.
-    if (!guideOpen && !numPlateSessionLoading && !numPlateSessionError && isNumPlateUser(user)) {
-      navigate(isImageManagementUser(user) ? numPlateHome(user) : nextPath, { replace: true });
+    if (!guideOpen && !numPlateSessionLoading && !numPlateSessionError && signedIn) {
+      navigate(destination, { replace: true });
     }
-  }, [guideOpen, navigate, nextPath, numPlateSessionError, numPlateSessionLoading, user]);
+  }, [destination, guideOpen, navigate, numPlateSessionError, numPlateSessionLoading, signedIn]);
 
   useEffect(() => {
-    if (!window.isSecureContext || !window.PublicKeyCredential) return;
+    if (managementLogin || !window.isSecureContext || !window.PublicKeyCredential) return;
     const checkPlatformAuthenticator = window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable;
     if (!checkPlatformAuthenticator) return;
     checkPlatformAuthenticator.call(window.PublicKeyCredential)
       .then(setPasskeySupported).catch(() => setPasskeySupported(false));
-  }, []);
+  }, [managementLogin]);
 
   const registerBiometricLogin = async () => {
     if (guideOpen) return;
@@ -121,8 +122,12 @@ export default function NumPlateAppLogin() {
     setMessage('');
     try {
       const credentials = managementLogin ? { ...accountForm, userId: accountForm.userId.trim() } : form;
-      const { data } = await axios.post('/api/numplateapp/login', { ...credentials, rememberMe });
-      if (!isImageManagementUser(data.user) && !managementLogin && isMobileDevice() && !data.passkeyRegistered && passkeySupported) {
+      const url = managementLogin ? `${ATTACH_IMAGE_API}/login` : '/api/numplateapp/login';
+      const { data } = await axios.post(url, { ...credentials, rememberMe });
+      if (managementLogin ? !isImageManagementUser(data.user) : !isNumPlateUser(data.user)) {
+        throw new Error('Unexpected session user');
+      }
+      if (!managementLogin && isMobileDevice() && !data.passkeyRegistered && passkeySupported) {
         try {
           await registerBiometricLogin();
         } catch (error) {
@@ -132,7 +137,7 @@ export default function NumPlateAppLogin() {
         }
       }
       login(data.user, data.session);
-      navigate(destination(data.user), { replace: true });
+      navigate(destination, { replace: true });
     } catch (error) {
       setMessage(error.response?.data?.message || (managementLogin ? '아이디 또는 비밀번호를 확인해 주세요.' : '휴대폰 번호 또는 비밀번호를 확인해 주세요.'));
     } finally {
@@ -149,7 +154,7 @@ export default function NumPlateAppLogin() {
       const credential = await navigator.credentials.get({ publicKey: decodeCredentialOptions(options) });
       const { data } = await axios.post('/api/numplateapp/passkeys/login/verify', encodeCredential(credential));
       login(data.user, data.session);
-      navigate(destination(data.user), { replace: true });
+      navigate(destination, { replace: true });
     } catch (error) {
       setMessage(error.name === 'NotAllowedError'
         ? '생체 로그인이 취소되었습니다.'
@@ -170,12 +175,12 @@ export default function NumPlateAppLogin() {
           onClick={(event) => { if (guideOpen) event.preventDefault(); }}>
           <img src="/logo_navy_horizontal.png" alt="DACOS" />
         </Link>
-        <h1>번호판 탈부착</h1>
+        <h1>{managementLogin ? '탈부착 이미지 관리' : '번호판 탈부착'}</h1>
         {desktopLogin && <div className="numplate-login-mode" role="group" aria-label="로그인 방식">
           <button type="button" aria-pressed={!managementLogin} disabled={busy || guideOpen}
-            onClick={() => { setLoginMode('manager'); setMessage(''); }}>매니저 로그인</button>
+            onClick={() => navigate('/numplateapp/login')}>매니저 로그인</button>
           <button type="button" aria-pressed={managementLogin} disabled={busy || guideOpen}
-            onClick={() => { setLoginMode('images'); setMessage(''); }}>탈부착 관리</button>
+            onClick={() => navigate(ATTACH_IMAGE_LOGIN)}>탈부착 관리</button>
         </div>}
         <p className="numplate-login-guide">{managementLogin ? '기존 계정으로 로그인하면 탈부착 관리 권한을 확인합니다.' : '등록된 담당자 휴대폰 번호로 로그인해 주세요.'}</p>
 

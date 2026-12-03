@@ -1,5 +1,6 @@
 package com.dacos.common;
 
+import com.dacos.attach.AttachImageSessionService;
 import com.dacos.auth.dto.UserDto;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -350,6 +351,9 @@ public class SearchLogInterceptor implements Interceptor {
         }
 
         HttpServletRequest request = attributes.getRequest();
+        if (AttachImageSessionService.isImageApi(request)) {
+            return AttachImageSessionService.requestUser(request);
+        }
         HttpSession session = request.getSession(false);
 
         if (session == null) {

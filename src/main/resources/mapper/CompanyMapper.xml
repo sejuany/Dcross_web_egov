@@ -975,6 +975,7 @@
             UPD_DATE = SYSDATE
         WHERE COMPANY_ID = #{COMPANY_ID}
           AND MEMBER_ID = #{MEMBER_ID}
+          AND LOGIN_ID = #{LOGIN_ID}
     </update>
 
     <!-- 로그인 등록번호 변경: 기존 memberDAO.updateMemberMaster2 -->

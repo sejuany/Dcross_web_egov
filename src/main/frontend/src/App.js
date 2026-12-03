@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import LoginPage from './components/member/LoginPage';
 import Layout from './components/layout/Layout';
 import { TabProvider } from './context/TabContext';
@@ -14,6 +14,11 @@ import './App.css';
 import CommonPopupProvider from './components/common/CommonPopupProvider';
 import Policy from './components/member/Policy';
 import NumPlateAppRoutes from './components/numplateapp/NumPlateAppRoutes';
+import NumPlateApp from './components/numplateapp/NumPlateApp';
+import NumPlateAppLogin from './components/numplateapp/NumPlateAppLogin';
+import AttachImageList from './components/numplate/AttachImageList';
+import { AttachImageGuard, AttachImageSessionProvider } from './components/numplate/AttachImageSession';
+import { ATTACH_IMAGE_LIST, ATTACH_IMAGE_LOGIN, LEGACY_ATTACH_IMAGE_LIST } from './security/attachImageScope';
 import WaNewcarGuide from './guide/WaNewcarGuide';
 import DacosRoutes from './dacos/DacosRoutes';
 import PwaManifest from './components/common/PwaManifest';
@@ -22,9 +27,16 @@ function App() {
   return (
     <Router>
       <PwaManifest />
-      <AuthProvider>
-        <CommonPopupProvider>
+      <CommonPopupProvider>
           <Routes>
+            <Route path={LEGACY_ATTACH_IMAGE_LIST} element={<Navigate replace to={ATTACH_IMAGE_LIST} />} />
+            <Route element={<AttachImageSessionProvider />}>
+              <Route path={ATTACH_IMAGE_LOGIN} element={<NumPlateAppLogin imageManagement />} />
+              <Route element={<AttachImageGuard><NumPlateApp /></AttachImageGuard>}>
+                <Route path={ATTACH_IMAGE_LIST} element={<AttachImageList />} />
+              </Route>
+            </Route>
+            <Route element={<AuthProvider><Outlet /></AuthProvider>}>
             <Route path="/" element={<Navigate replace to="/login" />} />
             <Route path="/login" element={<LoginPage />} />
 			{/* 개인정보 처리방침 */}
@@ -51,9 +63,9 @@ function App() {
                 </WaErpRedirect>
               )}
             />
+            </Route>
           </Routes>
-        </CommonPopupProvider>
-      </AuthProvider>
+      </CommonPopupProvider>
     </Router>
   );
 }

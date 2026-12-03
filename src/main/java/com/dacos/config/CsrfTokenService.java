@@ -25,20 +25,25 @@ public class CsrfTokenService {
             return token;
         }
 
-        byte[] random = new byte[TOKEN_BYTES];
-        secureRandom.nextBytes(random);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+        String token = generate();
         session.setAttribute(SESSION_ATTRIBUTE, token);
         return token;
     }
 
-    public boolean matches(HttpSession session, String requestToken) {
-        if (session == null || requestToken == null || requestToken.isBlank()) {
-            return false;
-        }
+    public String generate() {
+        byte[] random = new byte[TOKEN_BYTES];
+        secureRandom.nextBytes(random);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+    }
 
+    public boolean matches(HttpSession session, String requestToken) {
+        if (session == null) return false;
         Object saved = session.getAttribute(SESSION_ATTRIBUTE);
-        if (!(saved instanceof String sessionToken) || sessionToken.isBlank()) {
+        return saved instanceof String sessionToken && matchesToken(sessionToken, requestToken);
+    }
+
+    public boolean matchesToken(String sessionToken, String requestToken) {
+        if (sessionToken == null || sessionToken.isBlank() || requestToken == null || requestToken.isBlank()) {
             return false;
         }
 

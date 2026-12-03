@@ -34,9 +34,10 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import axios from 'axios';
 import { useLocation } from 'react-router-dom';
 import { isNumPlateUser, isImageManagementUser } from '../components/numplateapp/numplateAuth';
+import { isAttachImageApiPath } from '../security/attachImageScope';
 
 // Context 생성 (초기값: undefined)
-const AuthContext = createContext();
+export const AuthContext = createContext();
 
 const SESSION_TIMEOUT_MS = 60 * 60 * 1000;
 const NUMPLATE_TIMEOUT_MS = 30 * 60 * 1000;
@@ -75,7 +76,7 @@ export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(() => {
         const savedUser = readStoredUser();
         // 번호판 앱은 캐시 대신 서버에서 확인된 세션으로 복원한다.
-        return isNumPlateUser(savedUser) ? null : savedUser;
+        return isNumPlateUser(savedUser) || isImageManagementUser(savedUser) ? null : savedUser;
     });
     const [numPlateSession, setNumPlateSession] = useState(null);
     const [numPlateSessionChecked, setNumPlateSessionChecked] = useState(false);
@@ -84,13 +85,6 @@ export const AuthProvider = ({ children }) => {
     const loggingOut = useRef(false);
     const numPlateSessionLoading = inNumPlateApp && !numPlateSessionChecked;
     const hasNumPlateUser = isNumPlateUser(user);
-
-    useEffect(() => {
-        // 캐시는 인증에 사용하지 않고 이미지 전용 세션의 서버 확인 화면으로만 돌려보낸다.
-        if (!inNumPlateApp && !user && isImageManagementUser(readStoredUser())) {
-            window.location.replace('/numplateapp/login');
-        }
-    }, [inNumPlateApp, user]);
 
     const saveUser = useCallback((userData, sessionPolicy = null) => {
         setUser(userData);
@@ -110,7 +104,8 @@ export const AuthProvider = ({ children }) => {
             if (response.status === 401) {
                 setUser((current) => isNumPlateUser(current) ? null : current);
                 setNumPlateSession(null);
-                if (isNumPlateUser(readStoredUser())) sessionStorage.removeItem('user');
+                const savedUser = readStoredUser();
+                if (isNumPlateUser(savedUser) || isImageManagementUser(savedUser)) sessionStorage.removeItem('user');
                 setNumPlateSessionError('');
                 return;
             }
@@ -208,7 +203,7 @@ export const AuthProvider = ({ children }) => {
                 const path = (error.config?.url || '').split('?')[0];
                 const isNumPlateAuthAttempt = path === '/api/numplateapp/login'
                     || path.startsWith('/api/numplateapp/passkeys/');
-                if (error.response?.status === 401 && !handled && !isNumPlateAuthAttempt) {
+                if (error.response?.status === 401 && !handled && !isNumPlateAuthAttempt && !isAttachImageApiPath(path)) {
                     handled = true;
                     window.alert('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
                     await logout();
