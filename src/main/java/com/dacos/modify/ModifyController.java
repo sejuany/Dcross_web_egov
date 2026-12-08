@@ -23,7 +23,7 @@ import com.dacos.modify.dto.ModifySearchRequest;
  *   다건등록증재발급(CarpReprintRequest), 등록증현황(CarpReprintList)
  */
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/modify")
 public class ModifyController {
 
     private static final Logger logger = LoggerFactory.getLogger(ModifyController.class);
@@ -38,7 +38,7 @@ public class ModifyController {
      * 변경등록 목록 조회
      * POST /api/modify/list
      */
-    @PostMapping("/modify/list")
+    @PostMapping("/list")
     public ResponseEntity<Map<String, Object>> getModifyList(@RequestBody ModifySearchRequest request) {
         logger.info("[ModifyController] 변경등록 목록 조회 요청");
         List<Map<String, Object>> list = modifyService.getModifyList(request);
@@ -49,7 +49,7 @@ public class ModifyController {
      * 변경등록 상세 조회
      * GET /api/modify/detail/{serviceId}
      */
-    @GetMapping("/modify/detail/{serviceId}")
+    @GetMapping("/detail/{serviceId}")
     public ResponseEntity<Map<String, Object>> getModifyDetail(
             @PathVariable("serviceId") String serviceId) {
         logger.info("[ModifyController] 변경등록 상세 조회 요청 - serviceId: {}", serviceId);
@@ -61,7 +61,7 @@ public class ModifyController {
      * 등록증재발급(등록증현황) 목록 조회
      * POST /api/modify/carp/list
      */
-    @PostMapping("/modify/carp/list")
+    @PostMapping("/carp/list")
     public ResponseEntity<Map<String, Object>> getCarpReprintList(@RequestBody ModifySearchRequest request) {
         logger.info("[ModifyController] 등록증재발급 목록 조회 요청");
         List<Map<String, Object>> list = modifyService.getCarpReprintList(request);

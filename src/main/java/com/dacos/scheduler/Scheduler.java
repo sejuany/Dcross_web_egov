@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.dacos.common.CommonService;
 
 @RestController
-@RequestMapping("/api/scheduler")
+@RequestMapping("/api/scheduler/newcar")
 public class Scheduler {
 
     private static final Logger logger = LoggerFactory.getLogger(Scheduler.class);
@@ -72,7 +72,7 @@ public class Scheduler {
     /** 등록증이 준비된 처리완료 신규등록 건의 메일을 영업시간에 발송한다. */
     @Scheduled(cron = "0 0,30 9-18 * * *", zone = "Asia/Seoul")
     @Scheduled(cron = "0 0 19 * * *", zone = "Asia/Seoul")
-    @PostMapping("/newcar/registration-mails/run")
+    @PostMapping("/registration-mails/run")
     public void processRegistrationMails() {
         String serverIp = commonService.getServerAddress("IP");
         // 등록메일 스케줄은 운영 서버에서만 실행한다.
@@ -81,14 +81,14 @@ public class Scheduler {
         }
     }
     
-    @GetMapping("/newcar/waiting-services/run")
+    @GetMapping("/waiting-services/run")
     @PostMapping("/newcar/waiting-services/run")
     public Map<String, Object> runTodayNewcarWaitingServicesManually() {
         int updateCount = runTodayNewcarWaitingServices("manual");
         return createResult("processTodayNewcarWaitingServices", updateCount);
     }
 
-    @GetMapping("/newcar/non-payed/run")
+    @GetMapping("/non-payed/run")
     @PostMapping("/newcar/non-payed/run")
     public Map<String, Object> runTodayNewcarNonPayedManually() {
         int updateCount = runTodayNewcarNonPayed("manual");
@@ -96,7 +96,7 @@ public class Scheduler {
     }
 
     @RequestMapping(
-        value = "/newcar/numplate-selection-reminders/run",
+        value = "/numplate-selection-reminders/run",
         method = {RequestMethod.GET, RequestMethod.POST}
     )
     public Map<String, Object> runNewcarNumplateSelectionRemindersManually() {
@@ -104,7 +104,7 @@ public class Scheduler {
         return createResult("processNewcarNumplateSelectionReminders", sentCount);
     }
 
-    @GetMapping("/newcar/run-all")
+    @GetMapping("/run-all")
     @PostMapping("/newcar/run-all")
     public Map<String, Object> runAllNewcarSchedulersManually() {
         int waitingServicesUpdateCount = runTodayNewcarWaitingServices("manual");

@@ -23,7 +23,7 @@ import com.dacos.trnsname.dto.TrnsNameSearchRequest;
  *   탈부착요청현황(TrnsNumChangeList), 오프라인(OfflineList)
  */
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/trnsname")
 public class TrnsNameController {
 
     private static final Logger logger = LoggerFactory.getLogger(TrnsNameController.class);
@@ -38,7 +38,7 @@ public class TrnsNameController {
      * 이전등록 목록 조회
      * POST /api/trnsname/list
      */
-    @PostMapping("/trnsname/list")
+    @PostMapping("/list")
     public ResponseEntity<Map<String, Object>> getTrnsNameList(@RequestBody TrnsNameSearchRequest request) {
         logger.info("[TrnsNameController] 이전등록 목록 조회 요청");
         List<Map<String, Object>> list = trnsNameService.getTrnsNameList(request);
@@ -49,7 +49,7 @@ public class TrnsNameController {
      * 이전등록 상세 조회
      * GET /api/trnsname/detail/{serviceId}
      */
-    @GetMapping("/trnsname/detail/{serviceId}")
+    @GetMapping("/detail/{serviceId}")
     public ResponseEntity<Map<String, Object>> getTrnsNameDetail(
             @PathVariable("serviceId") String serviceId) {
         logger.info("[TrnsNameController] 이전등록 상세 조회 요청 - serviceId: {}", serviceId);
@@ -61,7 +61,7 @@ public class TrnsNameController {
      * 등록증발송현황 목록 조회
      * POST /api/trnsname/carp/list
      */
-    @PostMapping("/trnsname/carp/list")
+    @PostMapping("/carp/list")
     public ResponseEntity<Map<String, Object>> getCarpRequestList(@RequestBody TrnsNameSearchRequest request) {
         logger.info("[TrnsNameController] 등록증발송현황 목록 조회 요청");
         List<Map<String, Object>> list = trnsNameService.getCarpRequestList(request);
@@ -72,7 +72,7 @@ public class TrnsNameController {
      * 탈부착요청현황 목록 조회
      * POST /api/trnsname/numchange/list
      */
-    @PostMapping("/trnsname/numchange/list")
+    @PostMapping("/numchange/list")
     public ResponseEntity<Map<String, Object>> getTrnsNumChangeList(@RequestBody TrnsNameSearchRequest request) {
         logger.info("[TrnsNameController] 탈부착요청현황 목록 조회 요청");
         List<Map<String, Object>> list = trnsNameService.getTrnsNumChangeList(request);
@@ -83,7 +83,7 @@ public class TrnsNameController {
      * 오프라인 목록 조회
      * POST /api/trnsname/offline/list
      */
-    @PostMapping("/trnsname/offline/list")
+    @PostMapping("/offline/list")
     public ResponseEntity<Map<String, Object>> getOfflineList(@RequestBody TrnsNameSearchRequest request) {
         logger.info("[TrnsNameController] 오프라인 목록 조회 요청");
         List<Map<String, Object>> list = trnsNameService.getOfflineList(request);

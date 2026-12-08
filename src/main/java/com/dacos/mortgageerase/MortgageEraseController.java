@@ -29,7 +29,7 @@ import jakarta.servlet.http.HttpSession;
  * - 예외 처리는 GlobalExceptionHandler가 담당합니다.
  */
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/mortgageerase")
 public class MortgageEraseController {
 
     private static final Logger logger = LoggerFactory.getLogger(MortgageEraseController.class);
@@ -41,7 +41,7 @@ public class MortgageEraseController {
     }
 
     /** 저당말소 목록 조회 (말소신청현황) */
-    @PostMapping("/mortgageerase/list")
+    @PostMapping("/list")
     public ResponseEntity<Map<String, Object>> getMortgageEraseList(
             @RequestBody MortgageEraseSearchRequest request,
             HttpSession session) {
@@ -52,7 +52,7 @@ public class MortgageEraseController {
     }
 
     /** 함양 자동처리 건을 수동처리로 전환 */
-    @PostMapping("/mortgageerase/manual")
+    @PostMapping("/manual")
     public ResponseEntity<Map<String, Object>> switchMortgageEraseToManual(
             @RequestBody Map<String, Object> request,
             HttpSession session) {
@@ -62,7 +62,7 @@ public class MortgageEraseController {
     }
 
     /** 저당말소 상세 조회 */
-    @GetMapping("/mortgageerase/detail/{serviceId}")
+    @GetMapping("/detail/{serviceId}")
     public ResponseEntity<Map<String, Object>> getMortgageEraseDetail(
             @PathVariable("serviceId") String serviceId,
             HttpSession session) {
@@ -73,14 +73,14 @@ public class MortgageEraseController {
     }
 
     /** 말소등록 신규 화면 기본값 */
-    @GetMapping("/mortgageerase/request/init")
+    @GetMapping("/request/init")
     public ResponseEntity<Map<String, Object>> initMortgageEraseRequest(HttpSession session) {
         return ResponseEntity.ok(ApiResponse.withKey(
                 "data", mortgageEraseService.initMortgageEraseRequest(AuthUtil.getLoginUser(session))));
     }
 
     /** 말소수동신청 신규 화면 기본값 */
-    @GetMapping("/mortgageerase/manual-request/init")
+    @GetMapping("/manual-request/init")
     public ResponseEntity<Map<String, Object>> initManualMortgageEraseRequest(
             @RequestParam("companyId") String companyId,
             HttpSession session) {
@@ -90,7 +90,7 @@ public class MortgageEraseController {
     }
 
     /** 차량 원부 연계 및 말소 가능 여부 조회 */
-    @PostMapping("/mortgageerase/car-info")
+    @PostMapping("/car-info")
     public ResponseEntity<Map<String, Object>> getMortgageEraseCarInfo(
             @RequestBody Map<String, Object> request,
             HttpSession session) {
@@ -99,7 +99,7 @@ public class MortgageEraseController {
     }
 
     /** 말소수동신청 회사 기준 차량 원부 연계 */
-    @PostMapping("/mortgageerase/manual-request/car-info")
+    @PostMapping("/manual-request/car-info")
     public ResponseEntity<Map<String, Object>> getManualMortgageEraseCarInfo(
             @RequestBody Map<String, Object> request,
             HttpSession session) {
@@ -109,7 +109,7 @@ public class MortgageEraseController {
     }
 
     /** 저당말소 저장/신청 */
-    @PostMapping("/mortgageerase/request/process")
+    @PostMapping("/request/process")
     public ResponseEntity<Map<String, Object>> processMortgageErase(
             @RequestBody Map<String, Object> request,
             HttpSession session) {
@@ -118,7 +118,7 @@ public class MortgageEraseController {
     }
 
     /** 말소수동신청 저장/신청 */
-    @PostMapping("/mortgageerase/manual-request/process")
+    @PostMapping("/manual-request/process")
     public ResponseEntity<Map<String, Object>> processManualMortgageErase(
             @RequestBody Map<String, Object> request,
             HttpSession session) {
@@ -128,7 +128,7 @@ public class MortgageEraseController {
     }
 
     /** 저당말소 신청 삭제 */
-    @PostMapping("/mortgageerase/request/delete")
+    @PostMapping("/request/delete")
     public ResponseEntity<Map<String, Object>> deleteMortgageErase(
             @RequestBody Map<String, Object> request,
             HttpSession session) {
@@ -137,7 +137,7 @@ public class MortgageEraseController {
     }
 
     /** 입금 요청 문자 발송 */
-    @PostMapping("/mortgageerase/request/sms")
+    @PostMapping("/request/sms")
     public ResponseEntity<Map<String, Object>> sendMortgageEraseSms(
             @RequestBody Map<String, Object> request,
             HttpSession session) {
@@ -146,7 +146,7 @@ public class MortgageEraseController {
     }
 
     /** 저당말소 담당자 메모 저장 */
-    @PostMapping("/mortgageerase/request/memo")
+    @PostMapping("/request/memo")
     public ResponseEntity<Map<String, Object>> updateMortgageEraseMemo(
             @RequestBody Map<String, Object> request,
             HttpSession session) {
@@ -156,7 +156,7 @@ public class MortgageEraseController {
     }
 
     /** 차량번호 Excel을 읽어 납부완료 영수증 조회 */
-    @PostMapping("/mortgageerase/receipt/search")
+    @PostMapping("/receipt/search")
     public ResponseEntity<Map<String, Object>> searchMortgageEraseReceipts(
             @RequestParam("file") MultipartFile file,
             @RequestParam("startDate") String startDate,
@@ -169,7 +169,7 @@ public class MortgageEraseController {
     }
 
     /** 다건말소 Excel 업로드 */
-    @PostMapping("/mortgageerase/group/upload")
+    @PostMapping("/group/upload")
     public ResponseEntity<Map<String, Object>> uploadMortgageEraseGroup(
             @RequestParam("file") MultipartFile file,
             HttpSession session) {
@@ -179,7 +179,7 @@ public class MortgageEraseController {
     }
 
     /** 다건말소 목록 조회 */
-    @PostMapping("/mortgageerase/group/list")
+    @PostMapping("/group/list")
     public ResponseEntity<Map<String, Object>> getMortgageEraseGroupList(
             @RequestBody MortgageEraseSearchRequest request) {
         logger.info("[MortgageEraseController] 다건말소 목록 조회 요청");

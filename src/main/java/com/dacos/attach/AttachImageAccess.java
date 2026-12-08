@@ -18,7 +18,7 @@ public final class AttachImageAccess {
     }
 
     public static boolean isStaff(UserDto user) {
-        return user != null && Set.of("UA", "UC", "UU").contains(Objects.toString(user.getMEMBER_GB(), ""));
+        return user != null && Set.of("UA", "UC", "UU", "NA").contains(Objects.toString(user.getMEMBER_GB(), ""));
     }
 
     public static boolean canUse(UserDto user) {

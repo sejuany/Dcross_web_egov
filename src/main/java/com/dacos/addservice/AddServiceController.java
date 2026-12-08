@@ -21,7 +21,7 @@ import com.dacos.addservice.dto.AddServiceSearchRequest;
  *   카젠매핑(CarZenMapping), 보험가입여부(InsuranceManage)
  */
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/addservice")
 public class AddServiceController {
 
     private static final Logger logger = LoggerFactory.getLogger(AddServiceController.class);
@@ -33,7 +33,7 @@ public class AddServiceController {
     }
 
     /** 원부스크래핑(차량주행거리) 목록 조회 - POST /api/addservice/mileage/list */
-    @PostMapping("/addservice/mileage/list")
+    @PostMapping("/mileage/list")
     public ResponseEntity<Map<String, Object>> getCarMileageList(@RequestBody AddServiceSearchRequest request) {
         logger.info("[AddServiceController] 원부스크래핑 목록 조회 요청");
         List<Map<String, Object>> list = addServiceService.getCarMileageList(request);
@@ -41,7 +41,7 @@ public class AddServiceController {
     }
 
     /** 소유자정보확인 목록 조회 - POST /api/addservice/wonbu/list */
-    @PostMapping("/addservice/wonbu/list")
+    @PostMapping("/wonbu/list")
     public ResponseEntity<Map<String, Object>> getWonbuScrapList(@RequestBody AddServiceSearchRequest request) {
         logger.info("[AddServiceController] 소유자정보확인 목록 조회 요청");
         List<Map<String, Object>> list = addServiceService.getWonbuScrapList(request);
@@ -49,7 +49,7 @@ public class AddServiceController {
     }
 
     /** 시세 조회 - POST /api/addservice/sise/list */
-    @PostMapping("/addservice/sise/list")
+    @PostMapping("/sise/list")
     public ResponseEntity<Map<String, Object>> getCarSiseList(@RequestBody AddServiceSearchRequest request) {
         logger.info("[AddServiceController] 시세 조회 요청");
         List<Map<String, Object>> list = addServiceService.getCarSiseList(request);
@@ -57,7 +57,7 @@ public class AddServiceController {
     }
 
     /** 365시세현황 조회 - POST /api/addservice/sise365/list */
-    @PostMapping("/addservice/sise365/list")
+    @PostMapping("/sise365/list")
     public ResponseEntity<Map<String, Object>> getCar365PriceList(@RequestBody AddServiceSearchRequest request) {
         logger.info("[AddServiceController] 365시세현황 조회 요청");
         List<Map<String, Object>> list = addServiceService.getCar365PriceList(request);
@@ -65,7 +65,7 @@ public class AddServiceController {
     }
 
     /** 카젠매핑 목록 조회 - POST /api/addservice/carzen/list */
-    @PostMapping("/addservice/carzen/list")
+    @PostMapping("/carzen/list")
     public ResponseEntity<Map<String, Object>> getCarZenMappingList(@RequestBody AddServiceSearchRequest request) {
         logger.info("[AddServiceController] 카젠매핑 목록 조회 요청");
         List<Map<String, Object>> list = addServiceService.getCarZenMappingList(request);
@@ -73,7 +73,7 @@ public class AddServiceController {
     }
 
     /** 보험가입여부 목록 조회 - POST /api/addservice/insurance/list */
-    @PostMapping("/addservice/insurance/list")
+    @PostMapping("/insurance/list")
     public ResponseEntity<Map<String, Object>> getInsuranceList(@RequestBody AddServiceSearchRequest request) {
         logger.info("[AddServiceController] 보험가입여부 목록 조회 요청");
         List<Map<String, Object>> list = addServiceService.getInsuranceList(request);

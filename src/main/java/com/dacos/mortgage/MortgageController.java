@@ -24,7 +24,7 @@ import jakarta.servlet.http.HttpSession;
  * - 예외 처리는 GlobalExceptionHandler가 담당합니다.
  */
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/mortgage")
 public class MortgageController {
 
     private static final Logger logger = LoggerFactory.getLogger(MortgageController.class);
@@ -38,19 +38,19 @@ public class MortgageController {
     }
 
     /** 설정등록 화면의 회사정보·업무권한·공통코드 초기조회 */
-    @GetMapping("/mortgage/request/init")
+    @GetMapping("/request/init")
     public ResponseEntity<Map<String, Object>> initRequest(HttpSession session) {
         return ResponseEntity.ok(ApiResponse.withKey("data", mortgageRequestService.init(AuthUtil.getLoginUser(session))));
     }
 
     /** 기존 단건 API와 구분한 설정등록 전체 상세조회 */
-    @GetMapping("/mortgage/request/detail/{serviceId}")
+    @GetMapping("/request/detail/{serviceId}")
     public ResponseEntity<Map<String, Object>> requestDetail(@PathVariable("serviceId") String serviceId, HttpSession session) {
         return ResponseEntity.ok(ApiResponse.withKey("data", mortgageRequestService.detail(serviceId, AuthUtil.getLoginUser(session))));
     }
 
     /** 원부연계 결과는 서버 세션에 보관해 저장 시 클라이언트의 임의 차량정보를 신뢰하지 않는다. */
-    @PostMapping("/mortgage/request/car-info")
+    @PostMapping("/request/car-info")
     public ResponseEntity<Map<String, Object>> requestCarInfo(@RequestBody Map<String, Object> request, HttpSession session) {
         Map<String, Object> result = mortgageRequestService.carInfo(request, AuthUtil.getLoginUser(session));
         String token = java.util.UUID.randomUUID().toString();
@@ -60,7 +60,7 @@ public class MortgageController {
     }
 
     /** 설정등록 SAV 저장만 처리한다. 신청·결제·전자서명 요청은 실행하지 않는다. */
-    @PostMapping("/mortgage/request/save")
+    @PostMapping("/request/save")
     @SuppressWarnings("unchecked")
     public ResponseEntity<Map<String, Object>> saveRequest(@RequestBody Map<String, Object> request, HttpSession session) {
         String token = java.util.Objects.toString(request.get("linkToken"), "");
@@ -72,7 +72,7 @@ public class MortgageController {
      * 저당설정 목록 조회 (설정신청현황)
      * POST /api/mortgage/list
      */
-    @PostMapping("/mortgage/list")
+    @PostMapping("/list")
     public ResponseEntity<Map<String, Object>> getMortgageList(@RequestBody MortgageSearchRequest request, HttpSession session) {
         logger.info("[MortgageController] 저당설정 목록 조회 요청");
         List<Map<String, Object>> list = mortgageService.getMortgageList(request, AuthUtil.getLoginUser(session));
@@ -83,7 +83,7 @@ public class MortgageController {
      * 저당설정 상세 조회
      * GET /api/mortgage/detail/{serviceId}
      */
-    @GetMapping("/mortgage/detail/{serviceId}")
+    @GetMapping("/detail/{serviceId}")
     public ResponseEntity<Map<String, Object>> getMortgageDetail(
             @PathVariable("serviceId") String serviceId) {
         logger.info("[MortgageController] 저당설정 상세 조회 요청 - serviceId: {}", serviceId);
@@ -95,7 +95,7 @@ public class MortgageController {
      * 저당권변경 목록 조회
      * POST /api/mortgage/change/list
      */
-    @PostMapping("/mortgage/change/list")
+    @PostMapping("/change/list")
     public ResponseEntity<Map<String, Object>> getMortgageChangeList(@RequestBody MortgageSearchRequest request) {
         logger.info("[MortgageController] 저당권변경 목록 조회 요청");
         List<Map<String, Object>> list = mortgageService.getMortgageChangeList(request);
@@ -106,7 +106,7 @@ public class MortgageController {
      * 경정관리 목록 조회
      * POST /api/mortgage/correction/list
      */
-    @PostMapping("/mortgage/correction/list")
+    @PostMapping("/correction/list")
     public ResponseEntity<Map<String, Object>> getCorrectionList(@RequestBody MortgageSearchRequest request) {
         logger.info("[MortgageController] 경정관리 목록 조회 요청");
         List<Map<String, Object>> list = mortgageService.getCorrectionList(request);
@@ -117,7 +117,7 @@ public class MortgageController {
      * 처리지연현황 목록 조회
      * POST /api/mortgage/delay/list
      */
-    @PostMapping("/mortgage/delay/list")
+    @PostMapping("/delay/list")
     public ResponseEntity<Map<String, Object>> getDelayList(@RequestBody MortgageSearchRequest request) {
         logger.info("[MortgageController] 처리지연현황 목록 조회 요청");
         List<Map<String, Object>> list = mortgageService.getDelayList(request);
