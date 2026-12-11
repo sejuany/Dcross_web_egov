@@ -9,6 +9,7 @@ const processTypes = [['ALL', '전체'], ['INSTALL', '탈부착'], ['DELIVERY', 
 export default function ProcessList() {
   const navigate = useNavigate();
   const [rows, setRows] = useState([]);
+  const [dealerManager, setDealerManager] = useState(false);
   const [filters, setFilters] = useState({ conditionType: 'CAR_NO', keyword: '', todayOnly: false, processType: 'ALL' });
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -19,6 +20,7 @@ export default function ProcessList() {
     try {
       const { data } = await axios.post('/api/numplateapp/process/list', searchFilters);
       setRows(data.list || []);
+      setDealerManager(data.dealerManager === true);
     } catch (error) {
       setMessage(error.response?.data?.message || '처리목록을 불러오지 못했습니다.');
     } finally {
@@ -60,9 +62,10 @@ export default function ProcessList() {
         <select value={filters.conditionType} onChange={(event) => setFilters({ ...filters, conditionType: event.target.value })} aria-label="검색 항목">
           <option value="CAR_NO">차량번호</option>
           <option value="BUY_NM">고객명</option>
+          {dealerManager && <option value="MEMBER_NM">담당 SP명</option>}
         </select>
         <div className="numplate-search-input">
-          <input value={filters.keyword} onChange={(event) => setFilters({ ...filters, keyword: event.target.value })} maxLength={50} placeholder="차량번호" aria-label="검색어" />
+          <input value={filters.keyword} onChange={(event) => setFilters({ ...filters, keyword: event.target.value })} maxLength={50} placeholder="검색어" aria-label="검색어" />
           {filters.keyword && (
             <button type="button" className="numplate-search-clear" aria-label="검색어 지우기"
               onClick={() => setFilters((current) => ({ ...current, keyword: '' }))}>
@@ -103,6 +106,8 @@ export default function ProcessList() {
                 <>
                   <dt>주문번호</dt><dd>{row.LINK_ID || '-'}</dd>
                   <dt>담당 SP명</dt><dd>{row.MEMBER_NM || '-'}</dd>
+                  <dt>차대번호 뒤 6자리</dt><dd>{row.CARID_LAST6 || '-'}</dd>
+                  <dt>등록예정일</dt><dd>{row.REGIST_DATE || '-'}</dd>
                 </>
               )}
             </dl>

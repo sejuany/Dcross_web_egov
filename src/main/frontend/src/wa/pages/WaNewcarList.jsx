@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState, useRef, useLayoutEffect } from 'react';
 import axios from 'axios';
-import { ChevronRight, ClipboardCheck, Download, Filter, MoreVertical, RotateCcw, Search, Upload, WalletCards, X, UsersRound, Printer } from 'lucide-react';
+import { CalendarDays, ChevronRight, ClipboardCheck, Download, Filter, MoreVertical, RotateCcw, Search, Upload, WalletCards, X, UsersRound, Printer } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { applyTeamSearchDefaults } from '../../utils/newcarTeamSearch';
 import { exportRowsToXlsx } from '../../utils/xlsxExport';
 import WaNewcarRequest from './newcar/WaNewcarRequest';
 import WaSupplyAmountModal, { calculateSupplyAmountRow } from './newcar/WaSupplyAmountModal';
+import WaRegistrationDatePicker from './newcar/WaRegistrationDatePicker';
 import { gf } from '../../utils/utils'; // 공통 유틸 함수
 import '../styles/wa.css';
 
@@ -19,6 +20,7 @@ const dateTypeFallbackOptions = [
 const processStatusFallbackOptions = [];
 
 const SEARCH_START_LIMIT_YEARS = 2;
+const INITIAL_REGISTRATION_DATE_STATES = ['C_REQ', 'SAV', 'W_REQ'];
 const DIRECT_REGISTRATION_PROCESS_CODE = 'DIRCT';
 const DIRECT_REGISTRATION_BLANK_COLUMN_KEYS = new Set([
 	// 26.09.01 자가등록건도 등록예정일자 표시하도록 처리
@@ -58,6 +60,7 @@ const spaceFallbackOptions = [
 
 const quickDateButtons = [
     { key: 'today', label: '오늘', startOffset: 0 },
+    { key: 'tomorrow', label: '내일', endOffset: 1 },
     { key: 'week', label: '1주일', startOffset: -7 },
     { key: 'month', label: '1개월', startOffset: -30 }
 ];
@@ -391,6 +394,7 @@ const WaNewcarList = () => {
 	const userBranchId = getUserBranchId(user);
 	const isSpaceFixed = ['BA', 'SU'].includes(memberGb);
 	const canManageNewcarActions = memberGb === 'CA';
+	const canEditRegistrationDate = canManageNewcarActions && getUserCompanyId(user).startsWith('WA');
 	const isWa999 = getUserCompanyId(user) === 'WA999';
 	const canUploadExcel = canManageNewcarActions || isWa999;
     const [codeListMap, setCodeListMap] = useState({});
@@ -401,12 +405,19 @@ const WaNewcarList = () => {
     const [errorMessage, setErrorMessage] = useState('');
     const [noticeMessage, setNoticeMessage] = useState('');
     const [searchFilters, setSearchFilters] = useState(() => getInitialSearchFilters(memberGb, userBranchId));
+    const [dateRangeDirection, setDateRangeDirection] = useState('past');
     const [sortConfig, setSortConfig] = useState({ key: '', direction: 'asc' });
     const [mobileSortDirection, setMobileSortDirection] = useState('asc');
     const [columnWidths, setColumnWidths] = useState({});
     const [activeRequest, setActiveRequest] = useState(null);
     const [requestRows, setRequestRows] = useState([]);
     const [showRequestConfirm, setShowRequestConfirm] = useState(false);
+    const missingRegistrationDateRows = requestRows.filter(row => !toStringValue(row.REGIST_DATE).trim());
+    const hasMissingRegistrationDates = missingRegistrationDateRows.length > 0;
+    const [registrationDateEdit, setRegistrationDateEdit] = useState(null);
+    const [registrationDateSaving, setRegistrationDateSaving] = useState(false);
+    const [registrationDateError, setRegistrationDateError] = useState('');
+    const registrationDateConfirmRef = useRef(null);
 	const [excelPasswordOpen, setExcelPasswordOpen] = useState(false);
 	const [excelPassword, setExcelPassword] = useState('');
 	const [excelPasswordError, setExcelPasswordError] = useState('');
@@ -728,6 +739,35 @@ const WaNewcarList = () => {
         if (!loading) fetchNewCarList(searchFilters);
     }, [fetchNewCarList, loading, searchFilters]);
 
+    useEffect(() => {
+        if (registrationDateEdit?.newDate) registrationDateConfirmRef.current?.focus();
+    }, [registrationDateEdit?.newDate]);
+
+    const closeRegistrationDateEdit = () => {
+        if (registrationDateSaving) return;
+        registrationDateEdit?.trigger.focus();
+        setRegistrationDateEdit(null);
+    };
+
+    const saveRegistrationDate = async () => {
+        if (!canEditRegistrationDate || !registrationDateEdit?.newDate || registrationDateSaving) return;
+        const { serviceId, previousDate, newDate } = registrationDateEdit;
+        setRegistrationDateSaving(true);
+        setRegistrationDateError('');
+        try {
+            await axios.post(`/api/newcar/wa/registration-date/${encodeURIComponent(serviceId)}`, {
+                previousDate, registrationDate: newDate
+            });
+            setRegistrationDateEdit(null);
+            setNoticeMessage('등록예정일을 저장했습니다.');
+            await fetchNewCarList(searchFilters);
+        } catch (error) {
+            setRegistrationDateError(error.response?.data?.message || '등록예정일을 저장하지 못했습니다.');
+        } finally {
+            setRegistrationDateSaving(false);
+        }
+    };
+
     const handleSearchInputKeyDown = (event, search = handleSearch) => {
         if (event.key !== 'Enter') return;
         event.preventDefault();
@@ -869,16 +909,18 @@ const WaNewcarList = () => {
 		fetchNewCarList(nextFilters);
 	};
 
-    const handleDateQuickRange = (startOffset) => {
+    const handleDateQuickRange = ({ startOffset, endOffset = 0 }) => {
+        const isFutureRange = dateRangeDirection === 'future' && startOffset < 0;
         setSearchFilters(prev => ({
             ...prev,
-            startDate: clampSearchStartDate(getFormattedDateOffset(startOffset)),
-            endDate: getFormattedDateOffset(0)
+            startDate: startOffset === undefined ? prev.startDate : clampSearchStartDate(getFormattedDateOffset(isFutureRange ? 0 : startOffset)),
+            endDate: getFormattedDateOffset(isFutureRange ? -startOffset : endOffset)
         }));
     };
 
 	const handleReset = () => {
 	    const nextFilters = getInitialSearchFilters(memberGb, userBranchId);
+	    setDateRangeDirection('past');
 	    setSearchFilters(nextFilters);
 	    fetchNewCarList(nextFilters);
 	};
@@ -1210,7 +1252,13 @@ const WaNewcarList = () => {
         setShowRequestConfirm(true);
     };
 
+    const closeRequestConfirm = () => {
+        setShowRequestConfirm(false);
+        setRequestRows([]);
+    };
+
     const handleRequestConfirm = async () => {
+        if (hasMissingRegistrationDates) return;
         setLoading(true);
         setErrorMessage('');
         setNoticeMessage('');
@@ -1264,8 +1312,7 @@ const WaNewcarList = () => {
             setErrorMessage(error.response?.data?.message || error.message || '신청 중 오류가 발생했습니다.');
         } finally {
             setLoading(false);
-            setShowRequestConfirm(false);
-            setRequestRows([]);
+            closeRequestConfirm();
         }
     };
 
@@ -1605,6 +1652,29 @@ const WaNewcarList = () => {
     }, [getColumnWidth]);
 
 
+    const renderRegistrationDateButton = (row) => (
+        <button type="button" className="wa-registration-date-button"
+            aria-label={`${row.displayValues.LINK_ID || ''} 등록예정일 변경`.trim()}
+            aria-haspopup="dialog" onKeyDown={event => event.stopPropagation()}
+            onClick={event => {
+                event.stopPropagation();
+                if (!row.displayValues.REGIST_DATE && !INITIAL_REGISTRATION_DATE_STATES.includes(row.PROC_ST)) {
+                    gf.alert('등록예정일은 요청, 저장, 신청대기 상태에서만 수정할 수 있습니다.');
+                    return;
+                }
+                setRegistrationDateError('');
+                setRegistrationDateEdit({
+                    serviceId: row.SERVICE_ID,
+                    previousDate: row.displayValues.REGIST_DATE,
+                    anchor: event.currentTarget.getBoundingClientRect(),
+                    trigger: event.currentTarget
+                });
+            }}>
+            <span>{row.displayValues.REGIST_DATE}</span>
+            <CalendarDays size={14} aria-hidden="true" />
+        </button>
+    );
+
     const renderGridCell = (row, column, rowIndex) => {
         if (column.type === 'checkbox') {
             return (
@@ -1612,6 +1682,7 @@ const WaNewcarList = () => {
                     type="checkbox"
                     aria-label={`${row.displayValues.LINK_ID || row.rowKey} 선택`}
                     checked={selectedRowKeySet.has(row.rowKey)}
+                    onClick={event => event.stopPropagation()}
                     onChange={event => toggleRow(row.rowKey, event.target.checked)}
                 />
             );
@@ -1649,6 +1720,10 @@ const WaNewcarList = () => {
 
         if (column.key === 'SEQ') {
             return rowIndex + 1;
+        }
+
+        if (column.key === 'REGIST_DATE' && canEditRegistrationDate && row.SERVICE_ID) {
+            return renderRegistrationDateButton(row);
         }
 
         return row.displayValues[column.key] ?? '';
@@ -1719,7 +1794,8 @@ const WaNewcarList = () => {
 		return () => window.removeEventListener('keydown', closeOnEscape);
 	}, [mobileFilterOpen]);
 
-	const pageHasModal = Boolean(activeRequest || showRequestConfirm || mobileFilterOpen || excelPasswordOpen || savedStatusRows);
+	const pageHasModal = Boolean(activeRequest || showRequestConfirm || mobileFilterOpen || excelPasswordOpen || savedStatusRows
+	    || registrationDateEdit?.newDate);
 	
 	useLayoutEffect(() => {
 	    let frameId = null;
@@ -1865,10 +1941,16 @@ const WaNewcarList = () => {
 
                     <div className="wa-status-actions" aria-label="기간 빠른 선택">
                         {quickDateButtons.map(button => (
-                            <button key={button.key} type="button" className="wa-status-action outline" onClick={() => handleDateQuickRange(button.startOffset)}>
+                            <button key={button.key} type="button" className="wa-status-action outline" onClick={() => handleDateQuickRange(button)}>
                                 <span>{button.label}</span>
                             </button>
                         ))}
+                        <div className="wa-status-date-direction" role="group" aria-label="조회 기간 방향">
+                            <button type="button"
+                                aria-pressed={dateRangeDirection === 'past'} onClick={() => setDateRangeDirection('past')}>과거</button>
+                            <button type="button"
+                                aria-pressed={dateRangeDirection === 'future'} onClick={() => setDateRangeDirection('future')}>미래</button>
+                        </div>
                     </div>
                 </section>
 
@@ -2008,7 +2090,9 @@ const WaNewcarList = () => {
                                             <span className={`wa-grid-status ${getStatusClass(row.displayValues.PROC_ST, row.processStatusCode)}`}>
                                                 {row.displayValues.PROC_ST || '-'}
                                             </span>
-                                            <time>{row.displayValues.REGIST_DATE || '등록예정일 미정'}</time>
+                                            {canEditRegistrationDate && row.SERVICE_ID
+                                                ? renderRegistrationDateButton(row)
+                                                : <time>{row.displayValues.REGIST_DATE || '등록예정일 미정'}</time>}
                                         </header>
 
                                         <button type="button" className="wa-mobile-card-open" onClick={() => handleRowDoubleClick(row)} disabled={directRegistration}>
@@ -2186,18 +2270,49 @@ const WaNewcarList = () => {
                 </div>
             )}
 
+            {canEditRegistrationDate && registrationDateEdit && !registrationDateEdit.newDate && (
+                <WaRegistrationDatePicker previousDate={registrationDateEdit.previousDate} anchor={registrationDateEdit.anchor}
+                    trigger={registrationDateEdit.trigger}
+                    onClose={closeRegistrationDateEdit}
+                    onApply={newDate => setRegistrationDateEdit(current => ({ ...current, newDate }))} />
+            )}
+            {canEditRegistrationDate && registrationDateEdit?.newDate && (
+                <div className="wa-request-modal-backdrop" role="presentation">
+                    <section className="wa-action-confirm-frame wa-registration-date-confirm" role="dialog" aria-modal="true"
+                        aria-labelledby="wa-registration-date-title" aria-busy={registrationDateSaving}
+                        tabIndex={-1} ref={registrationDateConfirmRef}
+                        onKeyDown={event => { if (event.key === 'Escape') closeRegistrationDateEdit(); }}>
+                        <header className="wa-action-confirm-header">
+                            <strong id="wa-registration-date-title">등록예정일 적용 확인</strong>
+                        </header>
+                        <div className="wa-action-confirm-content">
+                            <p>선택한 날짜로 등록예정일을 설정합니다.</p>
+                            <table>
+                                <thead><tr><th scope="col">기존</th><th scope="col">변경</th></tr></thead>
+                                <tbody><tr><td>{registrationDateEdit.previousDate}</td><td>{registrationDateEdit.newDate}</td></tr></tbody>
+                            </table>
+                            {registrationDateError && <p className="wa-status-error" role="alert">{registrationDateError}</p>}
+                        </div>
+                        <footer className="wa-action-confirm-footer">
+                            <button type="button" className="wa-status-action outline" disabled={registrationDateSaving}
+                                onClick={closeRegistrationDateEdit}>닫기</button>
+                            <button type="button" className="wa-status-action primary" disabled={registrationDateSaving}
+                                onClick={saveRegistrationDate}>{registrationDateSaving ? '저장 중...' : '확인'}</button>
+                        </footer>
+                    </section>
+                </div>
+            )}
+
             {showRequestConfirm && (
                 <div className="wa-request-modal-backdrop" role="presentation">
-                    <section className="wa-action-confirm-frame" role="dialog" aria-modal="true" aria-label="신규등록 신청 확인">
+                    <section className="wa-action-confirm-frame" role="dialog" aria-modal="true"
+                        aria-label={hasMissingRegistrationDates ? '등록예정일 입력 필요' : '신규등록 신청 확인'}>
                         <header className="wa-action-confirm-header">
-                            <strong>신규등록 신청</strong>
+                            <strong>{hasMissingRegistrationDates ? '등록예정일 입력 필요' : '신규등록 신청'}</strong>
                             <button
                                 type="button"
                                 className="wa-request-modal-close"
-                                onClick={() => {
-                                    setShowRequestConfirm(false);
-                                    setRequestRows([]);
-                                }}
+                                onClick={closeRequestConfirm}
                                 aria-label="닫기"
                                 disabled={loading}
                             >
@@ -2205,23 +2320,37 @@ const WaNewcarList = () => {
                             </button>
                         </header>
                         <div className="wa-action-confirm-content">
-                            {requestRows.length}건 차량을 신규등록 신청하시겠습니까?
+                            {hasMissingRegistrationDates ? (
+                                <>
+                                    <div>아래 차량의 등록예정일이 입력되지 않았습니다.<br />등록예정일 입력 후 신청해 주세요.</div>
+                                    <div className="wa-missing-registration-date-list">
+                                        <table aria-label="등록예정일 미입력 차량">
+                                            <thead>
+                                                <tr><th scope="col">순번</th><th scope="col">주문번호</th><th scope="col">차대번호</th></tr>
+                                            </thead>
+                                            <tbody>
+                                                {missingRegistrationDateRows.map((row, index) => (
+                                                    <tr key={row.rowKey}>
+                                                        <td>{index + 1}</td><td>{row.LINK_ID}</td><td>{row.CARID_NO}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </>
+                            ) : `${requestRows.length}건 차량을 신규등록 신청하시겠습니까?`}
                         </div>
                         <footer className="wa-action-confirm-footer">
-                            <button
-                                type="button"
-                                className="wa-status-action outline"
-                                onClick={() => {
-                                    setShowRequestConfirm(false);
-                                    setRequestRows([]);
-                                }}
-                                disabled={loading}
-                            >
-                                취소
-                            </button>
-                            <button type="button" className="wa-status-action primary" onClick={handleRequestConfirm} disabled={loading}>
-                                {loading ? '처리 중...' : '신청'}
-                            </button>
+                            {hasMissingRegistrationDates ? (
+                                <button type="button" className="wa-status-action primary" onClick={closeRequestConfirm}>확인</button>
+                            ) : (
+                                <>
+                                    <button type="button" className="wa-status-action outline" onClick={closeRequestConfirm} disabled={loading}>취소</button>
+                                    <button type="button" className="wa-status-action primary" onClick={handleRequestConfirm} disabled={loading}>
+                                        {loading ? '처리 중...' : '신청'}
+                                    </button>
+                                </>
+                            )}
                         </footer>
                     </section>
                 </div>

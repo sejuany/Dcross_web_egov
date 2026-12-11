@@ -823,7 +823,10 @@
 		SELECT NVL(MAX(SEQ), 0) + 1 AS NEXT_SEQ
 		  FROM TR_DATA_CHANGE_HIS
 		 WHERE SERVICE_ID = #{SERVICE_ID}
-		   AND LINK_ID = #{LINK_ID}
+		   <choose>
+		       <when test="LINK_ID == null or LINK_ID == ''">AND LINK_ID IS NULL</when>
+		       <otherwise>AND LINK_ID = #{LINK_ID}</otherwise>
+		   </choose>
 	</select>
 
 	<!-- 목록 팝업용 수정 이력: 회사 범위를 확인해 타사 접수건 조회를 막는다. -->
@@ -839,7 +842,7 @@
 		  FROM TR_DATA_CHANGE_HIS H
 		       JOIN TR_DATA_CHANGE_DT D
 		         ON D.SERVICE_ID = H.SERVICE_ID
-		        AND D.LINK_ID = H.LINK_ID
+		        AND (D.LINK_ID = H.LINK_ID OR (D.LINK_ID IS NULL AND H.LINK_ID IS NULL))
 		        AND D.SEQ = H.SEQ
 		       JOIN TR_SERVICE S
 		         ON S.SERVICE_ID = H.SERVICE_ID
@@ -1009,6 +1012,32 @@
 	           CARP_POST_NO = #{CARP_POST_NO}
 	     WHERE SERVICE_ID = #{SERVICE_ID}
 	</update>
+
+	<update id="updateWaRegistrationDate">
+	    UPDATE TR_NEWCAR TN
+	       SET REGIST_DATE = TO_DATE(#{registrationDate}, 'YYYY-MM-DD')
+	     WHERE TN.SERVICE_ID = #{serviceId}
+	       AND EXISTS (
+	           SELECT 1 FROM TR_SERVICE TS
+	            WHERE TS.SERVICE_ID = TN.SERVICE_ID
+	              AND TS.COMPANY_ID = #{companyId}
+	              AND TS.WORK_CD = '010'
+	              <if test="previousDate == ''">
+	                  AND TS.PROC_ST IN ('C_REQ', 'SAV', 'W_REQ')
+	              </if>
+	       )
+	       <choose>
+	           <when test="previousDate == ''">AND TN.REGIST_DATE IS NULL</when>
+	           <otherwise>AND TRUNC(TN.REGIST_DATE) = TO_DATE(#{previousDate}, 'YYYY-MM-DD')</otherwise>
+	       </choose>
+	</update>
+
+	<select id="getRegistrationDeliveryAddressNotificationTarget" resultType="map">
+	    SELECT TN.CARID_NO,
+	           (SELECT CODE_NM FROM TM_CODE WHERE GROUP_ID = 'TEAMS' AND CODE_ID = 'SUPPT') AS CODE_NM
+	      FROM TR_NEWCAR TN
+	     WHERE TN.SERVICE_ID = #{SERVICE_ID}
+	</select>
 
 	<select id="getOwnerInfoList" parameterType="map" resultType="map">
         SELECT  
@@ -1270,7 +1299,7 @@
 		INSERT INTO TR_DATA_CHANGE_HIS (
 			SERVICE_ID, LINK_ID, SEQ, INS_USER, INS_DATE
 		) VALUES (
-			#{SERVICE_ID}, #{LINK_ID}, #{SEQ}, #{INS_USER}, SYSDATE
+			#{SERVICE_ID}, #{LINK_ID,jdbcType=VARCHAR}, #{SEQ}, #{INS_USER}, SYSDATE
 		)
 	</insert>
 
@@ -1280,7 +1309,7 @@
 			SERVICE_ID, LINK_ID, SEQ, CHANGE_ITEM_SEQ,
 			COLUMN_ID, COLUMN_NM, BEFORE_DATA, AFTER_DATA
 		) VALUES (
-			#{SERVICE_ID}, #{LINK_ID}, #{SEQ}, #{CHANGE_ITEM_SEQ},
+			#{SERVICE_ID}, #{LINK_ID,jdbcType=VARCHAR}, #{SEQ}, #{CHANGE_ITEM_SEQ},
 			#{COLUMN_ID}, #{COLUMN_NM}, #{BEFORE_DATA}, #{AFTER_DATA}
 		)
 	</insert>
@@ -1768,9 +1797,9 @@
         </set>
          WHERE SERVICE_ID = #{SERVICE_ID}
     </update>
-    <!-- 상태 확인과 W 저장이 동시에 진행되지 않도록 접수 행을 잠근다. -->
+    <!-- 상태 확인과 저장·요청 사이에 다른 처리가 개입하지 않도록 접수 행을 잠근다. -->
     <select id="selectWNewcarServiceForUpdate" parameterType="map" resultType="map">
-        SELECT COMPANY_ID, PROC_ST, JUDGE_ST
+        SELECT COMPANY_ID, BRANCH_ID, SANGSA_ID, MEMBER_ID, PROC_ST, JUDGE_ST
           FROM TR_SERVICE
          WHERE SERVICE_ID = #{SERVICE_ID}
            FOR UPDATE OF PROC_ST

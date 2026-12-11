@@ -393,23 +393,13 @@ public class SchedulerService {
                 String url = numplateService.buildNumplateSelectionUrl(token);
                 LocalDate deadlineDay = registrationDay.minusDays(3);
                 String deadline = deadlineDay.format(DateTimeFormatter.ofPattern("MM/dd"));
-                String insuranceDeadline = deadlineDay.format(DateTimeFormatter.ISO_LOCAL_DATE);
-                String insuranceStartDate = registrationDay.format(DateTimeFormatter.ISO_LOCAL_DATE);
 
                 Map<String, Object> sms = new HashMap<>();
                 sms.put("PAY_HP_NO", phoneNo);
                 sms.put("MSG_TYPE", "3");
                 sms.put("SUBJECT", "번호 선택 재안내");
-                sms.put(
-                    "TEXT",
-                    buildNumplateReminderText(
-                        target,
-                        url,
-                        deadline,
-                        insuranceDeadline,
-                        insuranceStartDate
-                    )
-                );
+                sms.put("TEXT", numplateService.buildNumplateSelectionSmsText(
+                        safeValue(target.getLINK_ID()), safeValue(target.getCARID_NO()), url, deadline));
 
                 int resetCount = schedulerMapper.resetNumplateSelectionForReminder(serviceId);
                 logger.info(
@@ -646,34 +636,6 @@ public class SchedulerService {
 
         // 다른 실행이 먼저 저장했을 수도 있으므로, 문자에는 DB에 확정된 토큰만 사용한다.
         return safeValue(schedulerMapper.selectNumplateMessageToken(serviceId)).trim();
-    }
-
-    private String buildNumplateReminderText(
-            SchedulerDto target,
-            String url,
-            String deadline,
-            String insuranceDeadline,
-            String insuranceStartDate) {
-        boolean refundInfoRequired = target.isREFUND_INFO_REQUIRED();
-        String linkPurpose = refundInfoRequired ? "환불정보 입력 및 차량번호 선택" : "차량번호 선택";
-        return "안녕하세요. 폴스타 오토모티브코리아 " + linkPurpose + "을 위한 링크를 재안내해 드립니다.\r\n\r\n"
-                + "주문번호 : " + safeValue(target.getLINK_ID()) + "\r\n"
-                + "차대번호 : " + safeValue(target.getCARID_NO()) + "\r\n\r\n"
-                + url + "\r\n\r\n"
-                + "오늘 중으로 위 링크에 접속하셔서 번호를 선택해 주세요.\r\n\r\n"
-                + (refundInfoRequired ? "※ 환불금액은 등록 당일 오후 5시 이후에 입금됩니다.\r\n\r\n" : "")
-                + "※ 번호 조회 후 5분 내로 선택을 완료해 주세요. (시간 초과 시 재선택 불가)\r\n\r\n"
-                + "■ 아래 항목이 " + deadline + "까지 완료되어야 원활한 등록이 가능합니다.\r\n"
-                + "- 차량대금 납부\r\n"
-                + "- 등록비용 납부\r\n"
-                + "- 번호 선택\r\n"
-                + "- 보험가입\r\n\r\n"
-                + "■ 자동차보험 가입 안내\r\n"
-                + "- 가입 필수 기한 : " + insuranceDeadline + " 까지\r\n"
-                + "- 보험 시작일 : " + insuranceStartDate + " 부터 ~\r\n"
-                + "- 반드시 차대번호로 가입 (차량번호 가입 불가)\r\n"
-                + "- 차대번호에는 영문 I, O, Q가 사용되지 않습니다.\r\n\r\n"
-                + "문의사항은 1844-0801(내선 1)로 연락해 주세요.";
     }
 
     private boolean isBlank(String value) {

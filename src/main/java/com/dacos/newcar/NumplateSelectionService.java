@@ -227,9 +227,12 @@ public class NumplateSelectionService {
 		return ("[신차사업] " + displayName).stripTrailing() + " 등록 " + dDay + " " + action;
 	}
 
-	/** 새로 등록된 신차팀 임박 알림만 커밋 후 텔레그램으로 전송한다. */
+	/** 운영 환경에서 새로 등록된 신차팀 임박 알림을 커밋 후 텔레그램으로 전송한다. */
 	public void sendNewcarTeamTelegramAfterCommit(String serviceId, String carIdNo, String customerName,
 			String registDate, int businessDaysLeft, boolean unpaid, String reqCarNo, String alertContent) {
+		if (!environment.acceptsProfiles(Profiles.of("real"))) {
+			return;
+		}
 		String selectedCarNo = Objects.toString(reqCarNo, "").trim();
 		Runnable send = () -> {
 			try {
@@ -383,26 +386,7 @@ public class NumplateSelectionService {
 	        sms.put("SUBJECT", "번호 선택 안내");
 	        sms.put("PAY_HP_NO", phoneNo);
 
-	        boolean includeRefundNotice = hasBond(mNewcar);
-	        String linkPurpose = includeRefundNotice ? "환불정보 입력 및 차량번호 선택" : "차량번호 선택";
-	        String selectionInstructions = includeRefundNotice
-	                ? "※ 환불금액은 등록 당일 오후 5시 이후에 입금됩니다.\r\n\r\n" : "";
-
-	        sms.put("TEXT",
-	        	    "안녕하세요. 폴스타 오토모티브코리아 " + linkPurpose + "을 위한 링크를 안내해 드립니다.\r\n\r\n"
-	        	    + "주문번호 : " + orderNo + "\r\n"
-	        	    + "차대번호 : " + carIdNo + "\r\n"
-	        	    + url + "\r\n\r\n"
-	        	    + "오늘 중으로 위 링크에 접속하셔서 번호를 선택해 주세요.\r\n\r\n"
-	        	    + selectionInstructions
-	        	    + "※ 번호 조회 후 5분 내로 선택을 완료해 주세요. (시간 초과 시 재선택 불가)\r\n\r\n"
-	        	    + "■ 아래 항목이 " + selectLimitDate + "까지 완료되어야 원활한 등록이 가능합니다.\r\n"
-	        	    + "차량대금 납부\r\n"
-	        	    + "등록비용 납부\r\n"
-	        	    + "번호 선택\r\n"
-	        	    + "보험가입\r\n\r\n"
-	        	    + "문의사항은 1844-0801(내선 1)로 연락해 주세요."
-	        	);
+	        sms.put("TEXT", buildNumplateSelectionSmsText(orderNo, carIdNo, url, selectLimitDate));
 
 	        // 기존 토큰을 재사용해도 문자 발송 대상의 조회 기회와 재배정 이력을 갱신한다.
 	        if (common.update(tokenParam, "resetNumplateSelectionForReminder") != 1
@@ -416,6 +400,22 @@ public class NumplateSelectionService {
 	        // 문자 발송 실패가 신규등록 신청에 영향을 주지 않도록 예외 처리
 	        logger.error("번호판 선택 문자 발송 중 오류. SERVICE_ID={}", serviceId, e);
 	    }
+	}
+
+	public String buildNumplateSelectionSmsText(String orderNo, String carIdNo, String url, String deadline) {
+		return "안녕하세요. 폴스타 오토모티브코리아 환불정보 입력 및 차량번호 선택을 위한 링크를 안내해 드립니다.\r\n"
+				+ "주문번호 : " + orderNo + "\r\n"
+				+ "차대번호 : " + carIdNo + "\r\n"
+				+ url + "\r\n\r\n"
+				+ "오늘 중으로 위 링크에 접속하셔서 번호를 선택해 주세요.\r\n\r\n"
+				+ "※ 환불금액은 등록 후 차액 발생하는 경우, 등록 당일 오후 5시 이후에 입금됩니다.\r\n\r\n"
+				+ "※ 번호 조회 후 5분 내로 선택을 완료해 주세요. (시간 초과 시 재선택 불가)\r\n\r\n"
+				+ "■ 아래 항목이 " + deadline + "까지 완료되어야 원활한 등록이 가능합니다.\r\n\r\n"
+				+ "- 차량대금 납부\r\n"
+				+ "- 등록비용 납부\r\n"
+				+ "- 번호 선택\r\n"
+				+ "- 보험가입\r\n\r\n"
+				+ "문의사항은 1844-0801(내선 1)로 연락해 주세요.";
 	}
 
 	private void sendNumplateSmsAfterCommit(Map<String, Object> sms, String serviceId) {
@@ -980,14 +980,9 @@ public class NumplateSelectionService {
 		return buildCustomerNumplateSelectionResult(work, assignment);
 	}
 
-	private boolean hasBond(Map<String, Object> newcar) {
-		return newcar.get("BOND_AMT") instanceof Number bondAmount && bondAmount.doubleValue() > 0;
-	}
-
 	private boolean requiresCustomerRefundInfo(Map<String, Object> assignment) {
-		return hasBond(assignment)
-				&& List.of("RETURN_NM", "RT_BANK_CD", "RETURN_NO").stream()
-						.anyMatch(field -> Objects.toString(assignment.get(field), "").isBlank());
+		return List.of("RETURN_NM", "RT_BANK_CD", "RETURN_NO").stream()
+				.anyMatch(field -> Objects.toString(assignment.get(field), "").isBlank());
 	}
 
 	private void requireCustomerRefundInfo(Map<String, Object> assignment) {
@@ -996,7 +991,7 @@ public class NumplateSelectionService {
 		}
 	}
 
-	/** 토큰으로 신청건을 정하고, 완성된 환불정보는 재요청으로 덮어쓰지 않는다. */
+	/** 토큰으로 신청건을 정하고, 변경된 환불정보만 저장한다. */
 	@Transactional
 	public Map<String, Object> saveCustomerRefundInfo(Map<String, Object> param) {
 		String token = normalizeCustomerNumplateToken(Objects.toString(param.get("TOKEN"), ""));
@@ -1008,31 +1003,38 @@ public class NumplateSelectionService {
 			throw new BusinessException("유효하지 않은 번호판 선택 링크입니다.");
 		}
 
-		if (requiresCustomerRefundInfo(assignment)) {
-			String returnName = Objects.toString(param.get("RETURN_NM"), "").trim();
-			String bankCode = Objects.toString(param.get("RT_BANK_CD"), "").trim();
-			String returnNo = Objects.toString(param.get("RETURN_NO"), "").trim();
-			if (returnName.isEmpty() || returnName.length() > 50
-					|| returnName.chars().anyMatch(Character::isISOControl)) {
-				throw new BusinessException("환불 예금주를 50자 이내로 입력해 주세요.", 400);
-			}
-			if (!returnNo.matches("[0-9]+(?:-[0-9]+)*") || returnNo.replace("-", "").length() > 30) {
-				throw new BusinessException("환불 계좌번호를 숫자 30자리 이내로 입력해 주세요.", 400);
-			}
-			List<Map<String, Object>> banks = common.selectList(Map.of("groupId", "BANK"), "findCodesByGroupId");
-			if (bankCode.isEmpty() || banks.stream().noneMatch(bank ->
-					bankCode.equals(Objects.toString(bank.get("CODE_ID"), "")))) {
-				throw new BusinessException("환불 은행을 선택해 주세요.", 400);
-			}
-			work.put("RETURN_NM", returnName);
-			work.put("RT_BANK_CD", bankCode);
-			work.put("RETURN_NO", returnNo.replace("-", ""));
-			common.update(work, "updateCustomerNumplateRefundInfo");
+		String returnName = Objects.toString(param.get("RETURN_NM"), "").trim();
+		String bankCode = Objects.toString(param.get("RT_BANK_CD"), "").trim();
+		String returnNo = Objects.toString(param.get("RETURN_NO"), "").trim();
+		if (returnName.isEmpty() || returnName.length() > 50
+				|| returnName.chars().anyMatch(Character::isISOControl)) {
+			throw new BusinessException("환불 예금주를 50자 이내로 입력해 주세요.", 400);
 		}
+		List<Map<String, Object>> banks = common.selectList(Map.of("groupId", "BANK"), "findCodesByGroupId");
+		if (bankCode.isEmpty() || banks.stream().noneMatch(bank ->
+				bankCode.equals(Objects.toString(bank.get("CODE_ID"), "")))) {
+			throw new BusinessException("환불 은행을 선택해 주세요.", 400);
+		}
+		if (returnNo.isEmpty()) {
+			if (!bankCode.equals(Objects.toString(assignment.get("RT_BANK_CD"), "").trim())
+					|| Objects.toString(assignment.get("RETURN_NO"), "").isBlank()) {
+				throw new BusinessException("환불 계좌번호를 입력해 주세요.", 400);
+			}
+		} else if (!returnNo.matches("[0-9]+(?:-[0-9]+)*") || returnNo.replace("-", "").length() > 30) {
+			throw new BusinessException("환불 계좌번호를 숫자 30자리 이내로 입력해 주세요.", 400);
+		}
+		work.put("RETURN_NM", returnName);
+		work.put("RT_BANK_CD", bankCode);
+		work.put("RETURN_NO", returnNo.isEmpty() ? null : returnNo.replace("-", ""));
+		common.update(work, "updateCustomerNumplateRefundInfo");
 
 		Map<String, Object> saved = common.select(Map.of("TOKEN", token), "selectCustomerNumplateAccess");
 		if (saved == null || requiresCustomerRefundInfo(saved)) {
 			throw new BusinessException("환불정보 저장에 실패했습니다. 다시 입력해 주세요.", 409);
+		}
+		if (!returnName.equals(Objects.toString(saved.get("RETURN_NM"), "").trim())
+				|| !bankCode.equals(Objects.toString(saved.get("RT_BANK_CD"), "").trim())) {
+			throw new BusinessException("환불정보가 변경되었습니다. 다시 확인해 주세요.", 409);
 		}
 		return buildCustomerNumplateSelectionResult(Map.of("TOKEN", token), saved);
 	}
@@ -1170,13 +1172,16 @@ public class NumplateSelectionService {
 
 		Map<String, Object> result = new HashMap<>();
 		result.put("requiresRefundInfo", requiresRefundInfo);
-		if (requiresRefundInfo) {
-			result.put("refundInfo", Map.of(
-					"RETURN_NM", Objects.toString(assignment.get("RETURN_NM"), ""),
-					"RT_BANK_CD", Objects.toString(assignment.get("RT_BANK_CD"), ""),
-					"RETURN_NO", Objects.toString(assignment.get("RETURN_NO"), "")));
-			result.put("refundBanks", common.selectList(Map.of("groupId", "BANK"), "findCodesByGroupId"));
-		}
+		result.put("canEditRefundInfo", true);
+		String returnNo = Objects.toString(assignment.get("RETURN_NO"), "").trim();
+		String digits = returnNo.replaceAll("[^0-9]", "");
+		int maskedDigits = Math.max(0, digits.length() - 4);
+		String maskedReturnNo = "*".repeat(maskedDigits) + digits.substring(maskedDigits);
+		result.put("refundInfo", Map.of(
+				"RETURN_NM", Objects.toString(assignment.get("RETURN_NM"), "").trim(),
+				"RT_BANK_CD", Objects.toString(assignment.get("RT_BANK_CD"), "").trim(),
+				"MASKED_RETURN_NO", maskedReturnNo));
+		result.put("refundBanks", common.selectList(Map.of("groupId", "BANK"), "findCodesByGroupId"));
 		result.put("serviceId", Objects.toString(assignment.get("SERVICE_ID"), ""));
 		result.put("carNos", rows);
 		result.put("selectedCarNo", Objects.toString(assignment.get("REQ_CAR_NO"), ""));

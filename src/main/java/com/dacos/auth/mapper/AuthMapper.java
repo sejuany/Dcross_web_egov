@@ -47,6 +47,8 @@ public interface AuthMapper {
             @Param("companyId") String companyId,
             @Param("branchNm") String branchNm,
             @Param("memberNm") String memberNm);
+
+    String selectMemberMobileByLoginId(@Param("companyId") String companyId, @Param("loginId") String loginId);
     
     void insertMemberMaster(Map<String, Object> memberMT);
 

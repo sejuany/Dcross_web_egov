@@ -226,7 +226,7 @@ public class NumPlateController {
             @RequestBody(required = false) Map<String, Object> request, HttpSession session) {
         UserDto user = AuthUtil.getLoginUser(session);
         Map<String, Object> body = request == null ? Map.of() : request;
-        return ResponseEntity.ok(ApiResponse.withKey("list", numPlateService.getProcessList(body, user)));
+        return ResponseEntity.ok(numPlateService.getProcessList(body, user));
     }
 
     @PostMapping("/numplateapp/offline/list")

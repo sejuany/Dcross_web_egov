@@ -14,6 +14,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -41,7 +42,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
@@ -82,6 +88,9 @@ import jakarta.servlet.http.HttpSession;
 public class NewcarService {
 
     private static final Logger logger = LoggerFactory.getLogger(NewcarService.class);
+    private static final int EXCEL_UPLOAD_LMS_MAX_ORDERS = 30;
+    private static final int EXCEL_UPLOAD_LMS_MAX_BYTES = 2_000;
+    private static final String EXCEL_UPLOAD_LMS_NEWLINE = "\r\n";
     private static final Set<String> NUMPLATE_DELIVERY_FIELDS = Set.of(
             "RECEIVE_NM", "RECEIVE_TEL_NO", "DELIVERY_ADDR", "DELIVERY_ADDR_DT", "DELIVERY_POST_NO");
     private static final List<String> DISCOUNT_CODES = List.of("15", "06", "REBUY", "MOU");
@@ -122,12 +131,14 @@ public class NewcarService {
     private final CodeMapper codeMapper;
     private final AuthMapper authMapper;
     private final SchedulerMapper schedulerMapper;
+    private final TransactionTemplate deliveryAddressNotificationTransaction;
 
     public NewcarService(CommonService commonService, AuthService authService, CommonUtil commonUtil,
             CommonRepository common, AttachService attachService, SearchLogInterceptor searchLogInterceptor,
             NumplateSelectionService numplateService, ServiceAccessGuard serviceAccessGuard,
             NewcarMapper newcarMapper, MortgageMapper mortgageMapper, PaymentMapper paymentMapper,
-            CodeMapper codeMapper, AuthMapper authMapper, SchedulerMapper schedulerMapper) {
+            CodeMapper codeMapper, AuthMapper authMapper, SchedulerMapper schedulerMapper,
+            PlatformTransactionManager transactionManager) {
         this.commonService = commonService;
         this.authService = authService;
         this.commonUtil = commonUtil;
@@ -142,6 +153,8 @@ public class NewcarService {
         this.codeMapper = codeMapper;
         this.authMapper = authMapper;
         this.schedulerMapper = schedulerMapper;
+        this.deliveryAddressNotificationTransaction = new TransactionTemplate(transactionManager);
+        this.deliveryAddressNotificationTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Value("${self-newcar.url}")
@@ -880,10 +893,84 @@ public class NewcarService {
     @Transactional
     public void updateRegistrationDeliveryAddress(UserDto user, String serviceId, Map<String, Object> request) {
         serviceAccessGuard.requireAccess(user, serviceId, ServiceAction.UPDATE_SERVICE);
-        newcarMapper.updateRegistrationDeliveryAddress(serviceId,
+        int updated = newcarMapper.updateRegistrationDeliveryAddress(serviceId,
                 Objects.toString(request.get("CARP_ADDRESS"), ""),
                 Objects.toString(request.get("CARP_ADDRESS_DT"), ""),
                 Objects.toString(request.get("CARP_POST_NO"), ""));
+        if (updated == 0) {
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    deliveryAddressNotificationTransaction.executeWithoutResult(status ->
+                            insertRegistrationDeliveryAddressNotification(serviceId));
+                } catch (RuntimeException error) {
+                    logger.warn("등록증 배송지 수정 알림 등록 실패. SERVICE_ID={}, errorType={}",
+                            serviceId, error.getClass().getSimpleName());
+                }
+            }
+        });
+    }
+
+    @Transactional
+    public void updateWaRegistrationDate(UserDto user, String serviceId, Map<String, Object> request) {
+        String companyId = Objects.toString(user.getCOMPANY_ID(), "");
+        if (!"CA".equals(user.getMEMBER_GB()) || !companyId.startsWith("WA")) {
+            throw new BusinessException("WA 어드민만 등록예정일을 변경할 수 있습니다.", 403);
+        }
+        Map<String, Object> service = serviceAccessGuard.requireAccess(user, serviceId, ServiceAction.UPDATE_SERVICE);
+
+        String oldDate = Objects.toString(request.get("previousDate"), "");
+        if (oldDate.isEmpty() && !Set.of("C_REQ", "SAV", "W_REQ").contains(Objects.toString(service.get("PROC_ST"), ""))) {
+            throw new BusinessException("등록예정일은 요청, 저장, 신청대기 상태에서만 수정할 수 있습니다.", 409);
+        }
+        String newDate = parseWaRegistrationDate(request.get("registrationDate"));
+        if (LocalDate.parse(newDate).isBefore(LocalDate.now(SEARCH_ZONE))) {
+            throw new BusinessException("등록예정일은 오늘 또는 이후 날짜만 선택할 수 있습니다.", 400);
+        }
+        if (!oldDate.isEmpty()) {
+            oldDate = parseWaRegistrationDate(oldDate);
+        }
+        if (newcarMapper.updateWaRegistrationDate(serviceId, companyId, oldDate, newDate) != 1) {
+            throw new BusinessException("등록예정일을 다시 조회한 후 변경해 주세요.", 409);
+        }
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        addChangeHistoryItem(items, "REGIST_DATE", "차량 등록일", oldDate, newDate);
+        insertChangeHistory(serviceId, service.get("LINK_ID"), items, user);
+    }
+
+    private String parseWaRegistrationDate(Object value) {
+        if (value instanceof String date && date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+            try {
+                if (LocalDate.parse(date).getYear() > 0) {
+                    return date;
+                }
+            } catch (DateTimeParseException e) {
+                throw new BusinessException("등록예정일을 확인해 주세요.", 400);
+            }
+        }
+        throw new BusinessException("등록예정일을 확인해 주세요.", 400);
+    }
+
+    private void insertRegistrationDeliveryAddressNotification(String serviceId) {
+        Map<String, Object> target = newcarMapper.getRegistrationDeliveryAddressNotificationTarget(serviceId);
+        String recipients = target == null ? "" : Objects.toString(target.get("CODE_NM"), "").trim();
+        if (recipients.isEmpty()) {
+            return;
+        }
+
+        Map<String, Object> board = new HashMap<>();
+        board.put("SERVICE_ID", serviceId);
+        board.put("CAR_NO", target.get("CARID_NO"));
+        board.put("CONTENT_TX", "등록증 배송지 수정됨. 확인!");
+        board.put("COMPANY_ID", recipients);
+        if (common.insert(board, "insertTmBoard") != 1) {
+            throw new BusinessException("등록증 배송지 수정 알림을 등록하지 못했습니다.", 500);
+        }
     }
 
     public Map<String, Object> getNewCarDetail(UserDto user, String serviceId) {
@@ -960,8 +1047,11 @@ public class NewcarService {
     @Transactional
     public int changeProcSt(List<String> serviceIds, String procSt, UserDto user) {
         List<String> distinctIds = serviceIds.stream().distinct().toList();
+        if (isSuperAdminWaitRequest(user, procSt)) {
+            distinctIds = distinctIds.stream().sorted().toList();
+        }
         for (String serviceId : distinctIds) {
-            Map<String, Object> service = serviceAccessGuard.requireAccess(user, serviceId, ServiceAction.CHANGE_STATUS);
+            Map<String, Object> service = getServiceForDraftChange(user, serviceId, ServiceAction.CHANGE_STATUS, procSt);
             if ("W_REQ".equals(procSt)) {
                 validateAdminDraftChange(user, service, procSt);
             }
@@ -972,16 +1062,19 @@ public class NewcarService {
     /**
      * 엑셀 검증 - 필수값, 형식, 중복 등
      */
-	private List<String> validateExcelRow(Map<String, Object> row, Set<String> excelCarIds, Set<String> excelLinkId, Map<String, String> dlvMap, String companyId) {
+	private List<String> validateExcelRow(Map<String, Object> row, Set<String> excelCarIds, Set<String> excelLinkId,
+			Map<String, String> dlvMap, String companyId, boolean allowMissingRegistDate) {
 		List<String> errors = new ArrayList<>();
 		String registDate = Objects.toString(row.get("REGIST_DATE"), "").trim();
 
 		if (isEmpty(registDate)) {
-		    errors.add("등록 일자 없음");
+		    if (!allowMissingRegistDate) {
+		        errors.add("등록 일자 없음");
+		    }
 		} else {
 		    try {
 			// 등록일자 금일 이후 체크
-		        LocalDate regDate = LocalDate.parse(registDate,DateTimeFormatter.ofPattern("yyyyMMdd"));
+		        LocalDate regDate = LocalDate.parse(registDate, DateTimeFormatter.BASIC_ISO_DATE);
 
 		        LocalDate today = LocalDate.now();
 
@@ -1120,7 +1213,9 @@ public class NewcarService {
 				String model = getCellValue(excelRow.getCell(2), formatter); // C: 상세 모델명
 				row.put("CAR_NM", model);
 				row.put("ECO_YN", WA_EXCEL_ECO_YN_BY_MODEL.get(model));
-				row.put("REGIST_DATE", getDateCellValue(excelRow.getCell(3), formatter)); // D: 차량등록예정일
+				Cell registDateCell = excelRow.getCell(3); // D: 차량등록예정일
+				String registDate = getDateCellValue(registDateCell, formatter);
+				row.put("REGIST_DATE", registDate.isEmpty() ? getCellValue(registDateCell, formatter) : registDate);
 				row.put("DIRECT_YN", getCellValue(excelRow.getCell(4), formatter)); // E: 차량 등록 방법
 				row.put("SPACE_GB", getCellValue(excelRow.getCell(5), formatter)); // F: SPACE 명
 				row.put("SPACE_NM", getCellValue(excelRow.getCell(6), formatter)); // G: 담당 Specialist
@@ -1219,6 +1314,9 @@ public class NewcarService {
      */
 	@Transactional
 	public Map<String, Object> uploadExcel(MultipartFile file, UserDto user) throws Exception {
+		String companyId = user.getCOMPANY_ID();
+		boolean notifySpecialist = "CA".equals(user.getMEMBER_GB())
+				&& Objects.toString(companyId, "").startsWith("WA");
 		List<Map<String, Object>> rows = parseExcel(file);
 		List<Map<String, Object>> errorList = new ArrayList<>();
 		Set<String> excelCarIds = new HashSet<>();
@@ -1243,7 +1341,7 @@ public class NewcarService {
 		for (int i = 0; i < rows.size(); i++) {
 			Map<String, Object> row = rows.get(i);
 			List<String> errors = validateExcelRow(
-					row, excelCarIds, excelLinkId, dlvMap, user.getCOMPANY_ID());
+					row, excelCarIds, excelLinkId, dlvMap, companyId, notifySpecialist);
 			if (row.get("ECO_YN") == null) {
 				errors.add("엑셀 양식에 등록된 모델을 선택해 주세요.");
 			}
@@ -1270,14 +1368,14 @@ public class NewcarService {
 		// =========================
 		// 3. INSERT 단계
 		// =========================
-		int insertCount = 0;
-
 		for (Map<String, Object> row : rows) {
 			insertExcelRow(row, user, dlaMap);
-			insertCount++;
+		}
+		if (notifySpecialist) {
+			enqueueExcelUploadSms(companyId, rows);
 		}
 
-		return Map.of("success", true, "insertCount", insertCount, "errors", List.of());
+		return Map.of("success", true, "insertCount", rows.size(), "errors", List.of());
 	}
 
 	/** 엑셀 행을 신청 건과 매칭만 한다. 계산이 끝나기 전에는 DB를 수정하지 않는다. */
@@ -1460,6 +1558,9 @@ public class NewcarService {
 			if (targets.size() != 1 || !serviceId.equals(Objects.toString(targets.get(0).get("SERVICE_ID"), ""))
 			        || !allowedProcStates.contains(Objects.toString(targets.get(0).get("PROC_ST"), ""))) {
 			    throw new BusinessException("[" + linkId + "] 신청 대상 상태가 변경되었습니다. 목록을 다시 조회해 주세요.", 409);
+			}
+			if (!dataModification && Objects.toString(targets.get(0).get("REGIST_DATE"), "").isBlank()) {
+				throw new BusinessException("[" + linkId + "] 등록예정일 입력 후 신청해 주세요.", 400);
 			}
 			if (amountOnly && !carIdNo.equals(Objects.toString(targets.get(0).get("CARID_NO"), "").trim().toUpperCase(Locale.ROOT))) {
 				throw new BusinessException("[" + linkId + "] 주문번호와 차대번호가 일치하지 않습니다.", 409);
@@ -1703,10 +1804,15 @@ public class NewcarService {
 		List<Map<String, Object>> items = new ArrayList<>();
 		// 이력에는 엑셀 원본에서 변경된 항목만 기록한다.
 		addExcelChangeHistoryItems(items, update);
+		insertChangeHistory(update.get("SERVICE_ID"), update.get("LINK_ID"), items, user);
+	}
+
+	private void insertChangeHistory(Object serviceId, Object linkId, List<Map<String, Object>> items, UserDto user) {
 		if (items.isEmpty()) return;
 
-		Map<String, Object> sequenceParam = Map.of(
-				"SERVICE_ID", update.get("SERVICE_ID"), "LINK_ID", update.get("LINK_ID"));
+		Map<String, Object> sequenceParam = new HashMap<>();
+		sequenceParam.put("SERVICE_ID", serviceId);
+		sequenceParam.put("LINK_ID", linkId);
 		Map<String, Object> sequenceResult = common.select(sequenceParam, "selectNextDataChangeSequence");
 		int sequence = ((Number) sequenceResult.get("NEXT_SEQ")).intValue();
 		Map<String, Object> header = new HashMap<>(sequenceParam);
@@ -2271,11 +2377,83 @@ public class NewcarService {
 
 	    Map<String, Object> data = (Map<String, Object>) response.get("data");
 
-	    if (data != null && !Objects.equals("0", Objects.toString(data.get("RESULT_CD"), ""))) {
-	        throw new RuntimeException(
-	            Objects.toString(data.get("MESSAGE"), "처리 중 오류가 발생하였습니다.")
-	        );
+	    if (data == null || !"0".equals(Objects.toString(data.get("RESULT_CD"), ""))) {
+	        throw new RuntimeException(data == null ? "처리 중 오류가 발생하였습니다."
+	                : Objects.toString(data.get("MESSAGE"), "처리 중 오류가 발생하였습니다."));
 	    }
+	}
+
+	private void enqueueExcelUploadSms(String companyId, List<Map<String, Object>> rows) {
+		Map<String, List<Map<String, Object>>> ordersBySpecialist = new LinkedHashMap<>();
+		for (Map<String, Object> row : rows) {
+			String loginId = Objects.toString(row.get("SU_LOGIN_ID"), "");
+			ordersBySpecialist.computeIfAbsent(loginId, key -> new ArrayList<>()).add(row);
+		}
+		for (var entry : ordersBySpecialist.entrySet()) {
+			String phone = Objects.toString(
+					authMapper.selectMemberMobileByLoginId(companyId, entry.getKey()), "").trim();
+			if (phone.isEmpty()) {
+				logger.warn("[신규등록 엑셀 업로드] 담당 SP의 휴대전화 번호가 없어 문자 발송을 건너뜁니다.");
+				continue;
+			}
+			List<Map<String, Object>> orders = entry.getValue();
+			orders.sort(Comparator.comparing(order -> Objects.toString(order.get("REGIST_DATE"), "")));
+			for (String text : formatExcelUploadLms(orders)) {
+				commonService.sendSms(Map.of("PAY_HP_NO", phone, "TEXT", text,
+						"MSG_TYPE", "3", "SUBJECT", "로우데이터 업로드 안내"));
+			}
+		}
+	}
+
+	private List<String> formatExcelUploadLms(List<Map<String, Object>> orders) {
+		String newline = EXCEL_UPLOAD_LMS_NEWLINE;
+		String summary = newline + orders.size() + "건의 로우데이터가 업로드 되었습니다.";
+		boolean hasSelfRegistration = orders.stream().anyMatch(order -> "자가등록".equals(order.get("DIRECT_YN")));
+		String request = hasSelfRegistration ? newline + "자가등록을 제외한 업로드 건의 정보를 입력해 주세요."
+				: " 정보 입력 부탁드립니다.";
+		// 분할 개수는 주문 수 이하다. 가장 긴 순번을 기준으로 본문 공간을 확보한다.
+		int footerBytes = (summary + " (" + orders.size() + "/" + orders.size() + ")" + request)
+				.getBytes(StandardCharsets.UTF_8).length;
+		List<String> parts = new ArrayList<>();
+		StringBuilder part = new StringBuilder();
+		String lastDate = null;
+		int partBytes = 0;
+		int orderCount = 0;
+		for (Map<String, Object> order : orders) {
+			String date = Objects.toString(order.get("REGIST_DATE"), "");
+			String name = Objects.toString(order.get("OWNER_NM"), "").replace('\r', ' ').replace('\n', ' ');
+			String displayDate = date.isEmpty() ? "확인 필요"
+					: LocalDate.parse(date, DateTimeFormatter.BASIC_ISO_DATE).toString();
+			String dateHeader = "등록예정일 : " + displayDate + newline;
+			String registrationMethod = "자가등록".equals(order.get("DIRECT_YN")) ? " 자가등록" : "";
+			String orderLine = "주문번호 : " + order.get("LINK_ID") + " (" + name + ")" + registrationMethod + newline;
+			String line = date.equals(lastDate) ? orderLine
+					: (orderCount == 0 ? "" : newline) + dateHeader + orderLine;
+			int lineBytes = line.getBytes(StandardCharsets.UTF_8).length;
+			if (orderCount == EXCEL_UPLOAD_LMS_MAX_ORDERS
+					|| (orderCount > 0 && partBytes + lineBytes + footerBytes > EXCEL_UPLOAD_LMS_MAX_BYTES)) {
+				parts.add(part.toString());
+				part.setLength(0);
+				orderCount = 0;
+				partBytes = 0;
+				line = dateHeader + orderLine;
+				lineBytes = line.getBytes(StandardCharsets.UTF_8).length;
+			}
+			if (lineBytes + footerBytes > EXCEL_UPLOAD_LMS_MAX_BYTES) {
+				throw new BusinessException("문자에 포함할 주문 정보가 너무 깁니다.", 400);
+			}
+			part.append(line);
+			partBytes += lineBytes;
+			orderCount++;
+			lastDate = date;
+		}
+		parts.add(part.toString());
+		int totalParts = parts.size();
+		for (int i = 0; i < totalParts; i++) {
+			String sequence = totalParts == 1 ? "" : " (" + (i + 1) + "/" + totalParts + ")";
+			parts.set(i, parts.get(i) + summary + sequence + request);
+		}
+		return parts;
 	}
 
 	@Transactional
@@ -2489,14 +2667,14 @@ public class NewcarService {
 	    Object numplateDeliveryRequest = request.get("dsNumplateDelivery");
 	    Map<String, String> numplateDelivery = validateNumplateDelivery(numplateDeliveryRequest, user);
 	    Map<String, Object> requestedService = commonUtil.getMap(request, "dsService");
+	    String requestedProcSt = Objects.toString(requestedService.get("PROC_ST"), "");
 	    String requestedServiceId = Objects.toString(commonUtil.mergeMaps(requestedService, mNewCar,
 	            commonUtil.getMap(request, "dsCarNoDetach")).get("SERVICE_ID"), "").trim();
 	    Map<String, Object> persistedService = requestedServiceId.isEmpty() ? Map.of()
-	            : serviceAccessGuard.requireAccess(user, requestedServiceId, ServiceAction.UPDATE_SERVICE);
+	            : getServiceForDraftChange(user, requestedServiceId, ServiceAction.UPDATE_SERVICE, requestedProcSt);
 	    // 엑셀 내부 신규 등록은 기존 회사/Space 검증을 따르고, 화면 신규 작성은 위에서 검사한다.
-	    if (!persistedService.isEmpty() || "W_REQ".equals(requestedService.get("PROC_ST"))) {
-	        validateAdminDraftChange(user, persistedService,
-	                Objects.toString(requestedService.get("PROC_ST"), ""));
+	    if (!persistedService.isEmpty() || "W_REQ".equals(requestedProcSt)) {
+	        validateAdminDraftChange(user, persistedService, requestedProcSt);
 	    }
 	    String discountList = normalizeDiscountList(mNewCar.get("DSC_LIST"));
 
@@ -2536,12 +2714,16 @@ public class NewcarService {
 
 		    // 서비스번호
 		    String serviceId = Objects.toString(input.get("SERVICE_ID"), "").trim();
-		    if (!serviceId.isEmpty() && "CA".equals(user.getMEMBER_GB())) {
+	    boolean superAdminWaitRequest = isSuperAdminWaitRequest(user, requestedProcSt);
+	    if (!serviceId.isEmpty() && ("CA".equals(user.getMEMBER_GB()) || superAdminWaitRequest)) {
 		        // 상세 화면에서 전달한 담당자/소속 값으로 기존 배정 권한을 바꾸지 않는다.
 		        for (String field : List.of("COMPANY_ID", "BRANCH_ID", "SANGSA_ID", "MEMBER_ID")) {
 		            input.put(field, persistedService.get(field));
 		        }
 		    }
+	    if (superAdminWaitRequest) {
+	        input.remove("JUDGE_ST");
+	    }
 		    
 		    // 처리상태
 		    String procSt = String.valueOf(mService.get("PROC_ST"));
@@ -2695,14 +2877,43 @@ public class NewcarService {
 		return ApiResponse.withKey("data", result);
 	}
 	
+	private static boolean isSuperAdminWaitRequest(UserDto user, String nextStatus) {
+	    return "BA".equals(user.getMEMBER_GB()) && "W_REQ".equals(nextStatus)
+	            && Objects.toString(user.getCOMPANY_ID(), "").toUpperCase(Locale.ROOT).contains("WA");
+	}
+
+	private Map<String, Object> getServiceForDraftChange(UserDto user, String serviceId, ServiceAction action,
+	        String nextStatus) {
+	    Map<String, Object> service = serviceAccessGuard.requireAccess(user, serviceId, action);
+	    if (!isSuperAdminWaitRequest(user, nextStatus)) {
+	        return service;
+	    }
+	    Map<String, Object> lockedService = common.select(Map.of("SERVICE_ID", serviceId), "selectWNewcarServiceForUpdate");
+	    if (lockedService == null || lockedService.isEmpty()) {
+	        throw new BusinessException("접수 정보를 찾을 수 없습니다.", 404);
+	    }
+	    return lockedService;
+	}
+
 	// 기존 건의 회사/지점과 처리상태는 DB의 TR_SERVICE를 기준으로 검사한다.
 	static void validateAdminDraftChange(UserDto user, Map<String, Object> service, String nextStatus) {
-	    if (!"CA".equals(user.getMEMBER_GB())) return;
+	    boolean superAdminWaitRequest = isSuperAdminWaitRequest(user, nextStatus);
+	    if (!"CA".equals(user.getMEMBER_GB()) && !superAdminWaitRequest) return;
 	    String companyId = Objects.toString(user.getCOMPANY_ID(), "").trim();
 	    String branchId = Objects.toString(user.getBRANCH_ID(), "").trim();
 	    boolean ownBranch = !companyId.isEmpty() && !branchId.isEmpty()
 	            && companyId.equals(Objects.toString(service.get("COMPANY_ID"), "").trim())
 	            && branchId.equals(Objects.toString(service.get("BRANCH_ID"), "").trim());
+	    if (superAdminWaitRequest) {
+	        if (!ownBranch) {
+	            throw new BusinessException("본인 회사·지점의 건만 요청할 수 있습니다.", 403);
+	        }
+	        if (!Set.of("C_REQ", "SAV").contains(Objects.toString(service.get("PROC_ST"), ""))
+	                || !Objects.toString(service.get("JUDGE_ST"), "").isBlank()) {
+	            throw new BusinessException("심사 상태가 비어 있는 등록요청 또는 저장 건만 요청할 수 있습니다.", 409);
+	        }
+	        return;
+	    }
 	    // 같은 회사의 다른 지점 작성 건도 수정할 수 있지만 요청 상태로 변경할 수는 없다.
 	    if (!ownBranch && !companyId.isEmpty() && !branchId.isEmpty()
 	            && companyId.equals(Objects.toString(service.get("COMPANY_ID"), "").trim())

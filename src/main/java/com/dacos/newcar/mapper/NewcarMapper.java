@@ -124,6 +124,11 @@ public interface NewcarMapper {
             @Param("CARP_ADDRESS") String address, @Param("CARP_ADDRESS_DT") String detail,
             @Param("CARP_POST_NO") String postNo);
 	
+    Map<String, Object> getRegistrationDeliveryAddressNotificationTarget(@Param("SERVICE_ID") String serviceId);
+
+    int updateWaRegistrationDate(@Param("serviceId") String serviceId, @Param("companyId") String companyId,
+            @Param("previousDate") String previousDate, @Param("registrationDate") String registrationDate);
+
 	/** 번호판 리스트 (복합조건) */
 	List<String> getNumPlateList(Map<String, Object> param);
 	

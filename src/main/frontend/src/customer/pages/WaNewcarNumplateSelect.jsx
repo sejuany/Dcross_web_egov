@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import html2canvas from 'html2canvas';
-import { AlertCircle, CarFront, CheckCircle2, ScanLine, UserRound, FileText, XCircle } from 'lucide-react';
+import { AlertCircle, ArrowRight, CarFront, CheckCircle2, Pencil, ScanLine, UserRound, FileText, XCircle } from 'lucide-react';
 import '../styles/CustomerPage.css';
 import corporatePaintPlate from '../img/corporate-paint.jpg';
 import corporateFilmPlate from '../img/corporate-film.jpg';
@@ -18,6 +18,12 @@ const normalizePublicToken = (value) => {
 	const nestedIndex = token.lastIndexOf('?t=');
 	if (nestedIndex >= 0) token = token.substring(nestedIndex + 3).trim();
 	return /^[A-Za-z0-9_-]{20,128}$/.test(token) ? token : '';
+};
+
+const requiresRefundEntry = (result) => {
+    const saved = result?.refundInfo;
+    return Boolean(result?.requiresRefundInfo)
+        || [saved?.RETURN_NM, saved?.RT_BANK_CD, saved?.MASKED_RETURN_NO].some(value => !String(value ?? '').trim());
 };
 
 const RegistrationChecklist = ({ data }) => (
@@ -51,6 +57,8 @@ const WaNewcarNumplateSelect = () => {
     const [message, setMessage] = useState('');
     const [loading, setLoading] = useState(true);
     const [refundInfo, setRefundInfo] = useState({ RETURN_NM: '', RT_BANK_CD: '', RETURN_NO: '' });
+    const [refundStepComplete, setRefundStepComplete] = useState(false);
+    const [editingRefund, setEditingRefund] = useState(false);
     const [showRefundConfirm, setShowRefundConfirm] = useState(false);
     const [savingRefund, setSavingRefund] = useState(false);
     const [remainingSeconds, setRemainingSeconds] = useState(null);
@@ -79,6 +87,8 @@ const WaNewcarNumplateSelect = () => {
         setLoading(true);
         setData(null);
         setMessage('');
+        setRefundStepComplete(false);
+        setEditingRefund(false);
         setShowRefundConfirm(false);
         axios({ method: 'get', url: '/api/customer/numplate-selection', params: { token } })
             .then(({ data: response }) => {
@@ -88,7 +98,7 @@ const WaNewcarNumplateSelect = () => {
                 setRefundInfo({
                     RETURN_NM: response.result.refundInfo?.RETURN_NM || '',
                     RT_BANK_CD: response.result.refundInfo?.RT_BANK_CD || '',
-                    RETURN_NO: response.result.refundInfo?.RETURN_NO || ''
+                    RETURN_NO: ''
                 });
             })
             .catch(e => {
@@ -137,9 +147,12 @@ const WaNewcarNumplateSelect = () => {
     const openRefundConfirm = event => {
         event.preventDefault();
         const bankExists = data?.refundBanks?.some(bank => bank.CODE_ID === refundInfo.RT_BANK_CD);
+        const returnNo = refundInfo.RETURN_NO.trim();
+        const validReturnNo = returnNo
+            ? /^[0-9]+(?:-[0-9]+)*$/.test(returnNo) && returnNo.replace(/-/g, '').length <= 30
+            : canKeepRefundAccount;
         if (!refundInfo.RETURN_NM.trim() || !bankExists
-            || !/^[0-9]+(?:-[0-9]+)*$/.test(refundInfo.RETURN_NO.trim())
-            || refundInfo.RETURN_NO.replace(/-/g, '').length > 30) {
+            || !validReturnNo) {
             setMessage('환불 예금주, 은행, 계좌번호를 확인해 주세요.');
             return;
         }
@@ -161,8 +174,13 @@ const WaNewcarNumplateSelect = () => {
                     RETURN_NO: refundInfo.RETURN_NO.trim()
                 }
             });
+            if (requiresRefundEntry(response.result)) {
+                throw new Error('환불정보 저장 결과를 확인할 수 없습니다.');
+            }
             setData(response.result);
             setSelected(response.result.selectedCarNo || '');
+            setRefundStepComplete(true);
+            setEditingRefund(false);
             setShowRefundConfirm(false);
             setRefundInfo({ RETURN_NM: '', RT_BANK_CD: '', RETURN_NO: '' });
         } catch (error) {
@@ -303,7 +321,14 @@ const WaNewcarNumplateSelect = () => {
 		: remainingSeconds != null && remainingSeconds > 30 && remainingSeconds <= 120
 			? 'warning'
 			: 'active';
-    const requiresRefundInfo = Boolean(data?.requiresRefundInfo);
+    const requiresRefundInfo = requiresRefundEntry(data);
+    const showRefundStep = Boolean(data) && (requiresRefundInfo || !refundStepComplete);
+    const savedRefundInfo = data?.refundInfo;
+    const maskedRefundAccount = savedRefundInfo?.MASKED_RETURN_NO || '';
+    const refundAccountHint = '- 계좌번호는 끝 4자리만 표시됩니다.';
+    const canKeepRefundAccount = Boolean(maskedRefundAccount) && refundInfo.RT_BANK_CD === savedRefundInfo.RT_BANK_CD;
+    const savedRefundBankName = data?.refundBanks?.find(bank => bank.CODE_ID === savedRefundInfo?.RT_BANK_CD)?.CODE_NM
+        || savedRefundInfo?.RT_BANK_CD || '';
     const refundBankName = data?.refundBanks?.find(bank => bank.CODE_ID === refundInfo.RT_BANK_CD)?.CODE_NM || '';
 	const requiresNumplateTypeSelection = Boolean(data?.requiresNumplateTypeSelection);
 	const fixedNumplateType = requiresNumplateTypeSelection && data?.fixedNumplateType === true;
@@ -320,7 +345,7 @@ const WaNewcarNumplateSelect = () => {
 
     const isSelectingNumber = Boolean(data?.selectionStarted)
         && !data.selectedCarNo
-        && !requiresRefundInfo
+        && !showRefundStep
         && !requiresNumplateTypeSelection
         && !data.lookupFailed
         && !selectionUnavailable;
@@ -366,19 +391,19 @@ const WaNewcarNumplateSelect = () => {
 
 	return (
         <div className={`customer-page numplate-customer-page numplate-${urgency}${isSelectingNumber ? ' numplate-selection-active' : ''}`}>
-            <div className="customer-card numplate-customer-card" ref={cardRef}>
+            <div className={`customer-card numplate-customer-card${showRefundStep ? ' numplate-refund-card' : ''}`} ref={cardRef}>
                 <div className="numplate-card-content" ref={contentRef}>
                 <div className="numplate-page-heading">
                     <span className="numplate-heading-icon"><CarFront size={26} /></span>
                     <div className="numplate-heading-text">
 						<h3>
-							{requiresRefundInfo ? '환불정보입력'
+							{showRefundStep ? '환불정보입력'
 								: fixedNumplateType ? '번호판 종류 안내'
 								: requiresNumplateTypeSelection ? '번호판 종류 선택' : '차량 번호 선택'}
-							{!requiresRefundInfo && !requiresNumplateTypeSelection && savedNumplateTypeLabel
+							{!showRefundStep && !requiresNumplateTypeSelection && savedNumplateTypeLabel
 								&& <span className="numplate-heading-type">{savedNumplateTypeLabel}</span>}
 						</h3>
-						<p>{requiresRefundInfo
+						<p>{showRefundStep
                             ? '차량 등록 완료 후 환불 금액 발생 시, 해당 정보로 환불됩니다.'
                             : fixedNumplateType ? '법인 페인트 번호판이 배송됩니다.'
                             : requiresNumplateTypeSelection
@@ -386,11 +411,11 @@ const WaNewcarNumplateSelect = () => {
                                 : '번호 조회 후 5분이 지나면 오늘은 다시 조회할 수 없습니다.'}</p>
 					</div>
 					{/* 번호판 종류 안내 단계의 오류제출은 잠시 숨긴다. 다시 표시할 때 !fixedNumplateType 조건을 제거한다. */}
-					{token && !requiresRefundInfo && !fixedNumplateType
+					{token && !showRefundStep && !fixedNumplateType
 						&& <button type="button" className="numplate-report-btn" onClick={openErrorReport}>오류제출</button>}
                 </div>
 
-                {data && !requiresRefundInfo && (
+                {data && !showRefundStep && (
                     <div className="numplate-car-summary">
                         <div><UserRound size={18} /><span>고객명<strong>{data.customerName || '-'}</strong></span></div>
                         <div><ScanLine size={18} /><span>차대번호<strong>{data.carIdNo || '-'}</strong></span></div>
@@ -399,9 +424,9 @@ const WaNewcarNumplateSelect = () => {
                     </div>
                 )}
 
-                {requiresRefundInfo ? (
+                {showRefundStep && (requiresRefundInfo || editingRefund) ? (
                     <form className="numplate-refund-form" onSubmit={openRefundConfirm}>
-                        <fieldset disabled={savingRefund}>
+                        <fieldset className="numplate-refund-panel numplate-refund-fields" disabled={savingRefund}>
                             <div className="numplate-refund-row">
                                 <label htmlFor="numplate-refund-name">환불 예금주</label>
                                 <input id="numplate-refund-name" className="customer-input" required
@@ -409,30 +434,53 @@ const WaNewcarNumplateSelect = () => {
                                     onChange={event => setRefundInfo(prev => ({ ...prev, RETURN_NM: event.target.value }))} />
                             </div>
                             <div className="numplate-refund-row">
-                                <label htmlFor="numplate-refund-bank">환불 계좌</label>
-                                <div className="numplate-refund-account">
-                                    <select id="numplate-refund-bank" className="customer-input" required
-                                        aria-label="환불 은행" value={refundInfo.RT_BANK_CD}
-                                        onChange={event => setRefundInfo(prev => ({ ...prev, RT_BANK_CD: event.target.value }))}>
-                                        <option value="">은행 선택</option>
-                                        {data.refundBanks?.map(bank => (
-                                            <option key={bank.CODE_ID} value={bank.CODE_ID}>{bank.CODE_NM}</option>
-                                        ))}
-                                    </select>
-                                    <input className="customer-input" required inputMode="numeric"
-                                        aria-label="환불 계좌번호" maxLength={40} autoComplete="off"
-                                        placeholder="계좌번호 입력" value={refundInfo.RETURN_NO}
-                                        onChange={event => setRefundInfo(prev => ({
-                                            ...prev, RETURN_NO: event.target.value.replace(/[^0-9-]/g, '')
-                                        }))} />
-                                </div>
+                                <label htmlFor="numplate-refund-bank">환불 은행</label>
+                                <select id="numplate-refund-bank" className="customer-input" required
+                                    value={refundInfo.RT_BANK_CD}
+                                    onChange={event => setRefundInfo(prev => ({ ...prev, RT_BANK_CD: event.target.value }))}>
+                                    <option value="">은행 선택</option>
+                                    {data.refundBanks?.map(bank => (
+                                        <option key={bank.CODE_ID} value={bank.CODE_ID}>{bank.CODE_NM}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="numplate-refund-row">
+                                <label htmlFor="numplate-refund-account">환불 계좌번호</label>
+                                <input id="numplate-refund-account" className="customer-input" required={!canKeepRefundAccount}
+                                    inputMode="numeric" maxLength={40} autoComplete="off"
+                                    placeholder={canKeepRefundAccount ? maskedRefundAccount : '계좌번호 입력'}
+                                    value={refundInfo.RETURN_NO}
+                                    onChange={event => setRefundInfo(prev => ({
+                                        ...prev, RETURN_NO: event.target.value.replace(/[^0-9-]/g, '')
+                                    }))} />
                             </div>
                         </fieldset>
+                        {canKeepRefundAccount && (
+                            <p className="numplate-refund-account-hint">
+                                {refundAccountHint} 예금주만 수정할 경우 계좌번호를 새로 입력하지 않아도 됩니다.
+                            </p>
+                        )}
                         {!showRefundConfirm && message && <p className="numplate-customer-message" role="alert">{message}</p>}
                         <div className="customer-btn-group numplate-refund-submit">
+                            {editingRefund && (
+                                <button type="button" className="customer-btn customer-btn-outline numplate-refund-cancel" disabled={savingRefund}
+                                    onClick={() => {
+                                        setEditingRefund(false);
+                                        setRefundInfo({
+                                            RETURN_NM: savedRefundInfo?.RETURN_NM || '',
+                                            RT_BANK_CD: savedRefundInfo?.RT_BANK_CD || '',
+                                            RETURN_NO: ''
+                                        });
+                                        setMessage('');
+                                    }}>취소</button>
+                            )}
                             <button type="submit" className="customer-btn customer-btn-primary"
                                 disabled={savingRefund || !refundInfo.RETURN_NM.trim()
-                                    || !refundInfo.RT_BANK_CD || !refundInfo.RETURN_NO.trim()}>입력완료</button>
+                                    || !refundInfo.RT_BANK_CD
+                                    || (!canKeepRefundAccount && !refundInfo.RETURN_NO.trim())}>
+                                입력완료
+                                <ArrowRight size={17} aria-hidden="true" />
+                            </button>
                         </div>
                         {showRefundConfirm && createPortal(
                             <div className="numplate-consent-backdrop">
@@ -446,7 +494,7 @@ const WaNewcarNumplateSelect = () => {
                                     <ul className="numplate-refund-summary">
                                         <li>환불 예금주 : {refundInfo.RETURN_NM.trim()}</li>
                                         <li>환불 은행 : {refundBankName}</li>
-                                        <li>환불 계좌 : {refundInfo.RETURN_NO.trim()}</li>
+                                        <li>환불 계좌 : {refundInfo.RETURN_NO.trim() || maskedRefundAccount}</li>
                                     </ul>
                                     {message && <p className="numplate-customer-message" role="alert">{message}</p>}
                                     <div className="numplate-consent-actions">
@@ -460,6 +508,29 @@ const WaNewcarNumplateSelect = () => {
                             </div>, cardRef.current
                         )}
                     </form>
+                ) : showRefundStep ? (
+                    <div className="numplate-refund-form">
+                        <dl className="numplate-refund-panel numplate-saved-refund">
+                            <div className="numplate-refund-row"><dt>환불 예금주</dt><dd>{savedRefundInfo?.RETURN_NM}</dd></div>
+                            <div className="numplate-refund-row"><dt>환불 은행</dt><dd>{savedRefundBankName}</dd></div>
+                            <div className="numplate-refund-row"><dt>환불 계좌</dt><dd className="numplate-saved-account">{maskedRefundAccount}</dd></div>
+                        </dl>
+                        {maskedRefundAccount && (
+                            <p className="numplate-refund-account-hint">{refundAccountHint}</p>
+                        )}
+                        <div className="customer-btn-group numplate-refund-submit">
+                            <button type="button" className="customer-btn customer-btn-outline"
+                                onClick={() => setEditingRefund(true)}>
+                                <Pencil size={16} aria-hidden="true" />
+                                환불정보 수정
+                            </button>
+                            <button type="button" className="customer-btn customer-btn-primary"
+                                onClick={() => setRefundStepComplete(true)}>
+                                계속하기
+                                <ArrowRight size={17} aria-hidden="true" />
+                            </button>
+                        </div>
+                    </div>
                 ) : data?.selectedCarNo ? (
                     <div className="numplate-complete" role="status">
                         <CheckCircle2 size={58} />

@@ -334,7 +334,7 @@ export default function NReqDetail() {
             <button className="numplate-save-button" type="button" onClick={saveSchedule} disabled={loading || Boolean(saving)}>{saving === 'schedule' ? '저장 중…' : '저장'}</button>
           </div>
         )}
-        {!delivery && <button className="numplate-secondary-button" type="button" onClick={depart} disabled={loading || Boolean(saving)}>{saving === 'depart' ? '출발 처리 중…' : (detail.READY_YN === 'Y' ? '출발 문자 재전송' : '출발')}</button>}
+        {!delivery && detail.COMPANY_ID !== 'CB407' && <button className="numplate-secondary-button" type="button" onClick={depart} disabled={loading || Boolean(saving)}>{saving === 'depart' ? '출발 처리 중…' : (detail.READY_YN === 'Y' ? '출발 문자 재전송' : '출발')}</button>}
         <label><span>요청사항</span><textarea value={detail.MEMO_TX || ''} readOnly /></label>
         {detail.COMPANY_ID !== 'CB407' && (
           <div className="numplate-memo-row">

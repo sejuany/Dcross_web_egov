@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -59,16 +60,21 @@ public class AttachImageNetworkPolicy {
         boolean allowed = !client.isEmpty() && rules.stream().filter(rule -> rule != null)
                 .flatMap(rule -> Arrays.stream(rule.split("\\|")))
                 .anyMatch(rule -> matchesRule(client, rule.trim(), bits));
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        boolean login = (AttachImageSessionService.API_PATH + "/login").equals(path);
+        if (login) {
+            logger.atLevel(allowed ? Level.INFO : Level.WARN).log(
+                    "[AttachImageIP] {} clientIp={}", allowed ? "ALLOWED" : "DENIED", client);
+        }
         if (!allowed) {
-            logger.warn("[AttachImageIP] DENIED companyId={} codeId={} clientIp={} peerIp={}",
-                    companyId, codeId, client, peer);
+            if (!login) {
+                logger.warn("[AttachImageIP] DENIED companyId={} codeId={}", companyId, codeId);
+            }
             throw new BusinessException("허용되지 않은 IP에서는 탈부착 이미지 관리를 이용할 수 없습니다.", 403);
         }
-        // 사진마다 허용 로그가 반복되지 않도록 로그인과 목록 조회 성공만 기록한다.
-        String path = request.getRequestURI().substring(request.getContextPath().length());
-        if ((AttachImageSessionService.API_PATH + "/login").equals(path) || AttachImageSessionService.API_PATH.equals(path)) {
-            logger.info("[AttachImageIP] ALLOWED companyId={} codeId={} clientIp={} peerIp={}",
-                    companyId, codeId, client, peer);
+        // 사진마다 허용 로그가 반복되지 않도록 로그인 외에는 목록 조회 성공만 기록한다.
+        if (AttachImageSessionService.API_PATH.equals(path)) {
+            logger.info("[AttachImageIP] ALLOWED companyId={} codeId={}", companyId, codeId);
         }
     }
 

@@ -646,7 +646,8 @@ const WaNewcarRequest = ({
 	const isApplicant = isRequestApplicant(dsService, dsUserInfo);
 	const isOtherAdminBranch = dsUserInfo.MEMBER_GB === 'CA' && Boolean(dsService.SERVICE_ID) && !isApplicant;
 	const otherBranchRequestEditable = canEditOtherBranchRequest(dsService, dsUserInfo);
-	const canRequestDraft = isApplicant && !dsService.JUDGE_ST
+	const hasJudgment = Boolean(dsService.JUDGE_ST?.trim());
+	const canRequestDraft = isApplicant && !hasJudgment
 		&& ['C_REQ', 'SAV'].includes(dsService.PROC_ST);
 	// 상세조회 화면 여부
 	const isDetailPage = useMemo(() => {
@@ -668,10 +669,10 @@ const WaNewcarRequest = ({
 	        return true;
 	    }
 
-	    return Boolean(dsService.JUDGE_ST);
+	    return hasJudgment;
 	}, [
 	    dsService.PROC_ST,
-	    dsService.JUDGE_ST,
+	    hasJudgment,
 	    dsUserInfo.MEMBER_GB,
 	    isApplicant,
 	    isOtherAdminBranch,
@@ -996,7 +997,7 @@ const WaNewcarRequest = ({
 		    return;
 		}
 		
-		// 본인 지점의 어드민 또는 배정된 SP는 최종 확인에서 검토를 요청한다.
+		// 본인 지점의 어드민·Super 관리자 또는 배정된 SP는 최종 확인에서 검토를 요청한다.
 		if (step === 4 && canRequestDraft) {
 		    await requestWaitProcess();
 		    return;
@@ -1813,7 +1814,7 @@ const WaNewcarRequest = ({
 	    if (["INPUT", "C_REQ", "W_REQ", "SAV"].includes(PROC_ST)) {
 			
 			// 최초 저장 또는 작성자가 등록요청 건을 작성하면 저장 상태로 변경한다.
-			if ( PROC_ST === "INPUT" || (PROC_ST === "C_REQ" && (userGb === "SU" || isApplicant))) {
+			if ( PROC_ST === "INPUT" || (PROC_ST === "C_REQ" && (userGb === "SU" || (userGb === "CA" && isApplicant)))) {
 				newDataSet.dsService.PROC_ST = "SAV";
 			}
 	    }
@@ -2165,13 +2166,13 @@ const WaNewcarRequest = ({
 	};
 
 	/**
-	 * 배정된 SP 또는 본인 지점의 어드민이 최종 확인 단계에서 요청할 때 실행한다.
+	 * 배정된 SP 또는 본인 지점의 어드민·Super 관리자가 최종 확인 단계에서 요청할 때 실행한다.
 	 * validateRequest() 통과 후 PROC_ST를 W_REQ로 바꾸고,
 	 * 감면 전자서명이 필요한 경우 dsExemption 데이터도 함께 구성하여 저장 요청한다.
 	 */
 	const requestWaitProcess = async () => {
 		if (!canRequestDraft) {
-			await gf.alert('본인 지점의 어드민 또는 배정된 SP만 요청할 수 있습니다.');
+			await gf.alert('본인 지점의 어드민·Super 관리자 또는 배정된 SP만 요청할 수 있습니다.');
 			return;
 		}
 		

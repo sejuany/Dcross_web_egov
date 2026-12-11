@@ -179,6 +179,14 @@ public class NewcarController {
         newcarService.updateRegistrationDeliveryAddress(AuthUtil.getLoginUser(session), serviceId, request);
         return ResponseEntity.noContent().build();
     }
+
+    @PostMapping("/wa/registration-date/{serviceId}")
+    public ResponseEntity<Void> updateWaRegistrationDate(HttpSession session,
+            @PathVariable("serviceId") String serviceId,
+            @RequestBody Map<String, Object> request) {
+        newcarService.updateWaRegistrationDate(AuthUtil.getLoginUser(session), serviceId, request);
+        return ResponseEntity.noContent().build();
+    }
     
     /**
      * 다건 상태 변경

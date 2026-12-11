@@ -8,6 +8,8 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -29,19 +31,28 @@ public class TelegramService {
 
     private final String botToken;
     private final CodeService codeService;
+    private final Environment environment;
     private final RestTemplate restTemplate;
 
     public TelegramService(@Value("${BOT_TOKEN:}") String botToken,
-            CodeService codeService) {
+            CodeService codeService, Environment environment) {
         this.botToken = botToken;
         this.codeService = codeService;
+        this.environment = environment;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(10_000);
         factory.setReadTimeout(20_000);
         this.restTemplate = new RestTemplate(factory);
     }
 
+    public boolean isSendingEnabled() {
+        return environment.acceptsProfiles(Profiles.of("real"));
+    }
+
     public long sendMessage(String message, String parseMode, String photo, String channel) {
+        if (!isSendingEnabled()) {
+            throw new BusinessException("텔레그램 발송은 운영 환경에서만 사용할 수 있습니다.", 403);
+        }
         if (parseMode != null && !"HTML".equals(parseMode) && !"MarkdownV2".equals(parseMode)) {
             throw new BusinessException("parse_mode는 HTML 또는 MarkdownV2를 사용해 주세요.");
         }

@@ -1737,6 +1737,47 @@
     min-height: 36px;
 }
 
+.wa-status-date-direction {
+    display: inline-flex;
+    gap: 1px;
+    margin-inline-start: 12px;
+    padding: 2px;
+    border: 1px solid #dce4ee;
+    border-radius: 999px;
+    background: #eaf0f7;
+}
+
+.wa-status-date-direction button {
+    min-width: 40px;
+    min-height: 23px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: #4e6078;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.wa-status-date-direction button[aria-pressed='false']:hover {
+    background: #dfe9f5;
+    color: var(--wa-navy);
+}
+
+.wa-status-date-direction button[aria-pressed='true'] {
+    background: #fff;
+    color: var(--wa-navy);
+    box-shadow: 0 1px 3px rgba(8, 41, 90, 0.16);
+}
+
+.wa-status-date-direction button:focus-visible {
+    outline: 2px solid #315f9b;
+    outline-offset: 1px;
+}
+
 @media (max-width: 920px) {
     .wa-status-top-toolbar {
         align-items: stretch;
@@ -1938,6 +1979,193 @@
     font-weight: 800;
     line-height: 1.5;
     text-align: center;
+}
+
+.wa-missing-registration-date-list {
+    max-height: min(280px, 40vh);
+    margin-top: 14px;
+    overflow: auto;
+}
+
+.wa-missing-registration-date-list table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.wa-missing-registration-date-list :is(th, td) {
+    padding: 7px 6px;
+    border-bottom: 1px solid var(--wa-line);
+    white-space: nowrap;
+}
+
+.wa-missing-registration-date-list th {
+    position: sticky;
+    top: 0;
+    background: #f0f3f7;
+    font-weight: 800;
+}
+
+.wa-registration-date-button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 3px;
+    width: 100%;
+    min-height: 30px;
+    padding: 2px 5px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.wa-registration-date-button span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+}
+
+.wa-registration-date-button svg {
+    visibility: hidden;
+}
+
+.wa-registration-date-button:is(:hover, :focus-visible) {
+    background: #eaf0f8;
+    color: #17365e;
+}
+
+.wa-registration-date-button:is(:hover, :focus-visible) svg {
+    visibility: visible;
+}
+
+.wa-mobile-newcar-card header .wa-registration-date-button {
+    width: 116px;
+    margin-left: auto;
+}
+
+@media (hover: none) {
+    .wa-mobile-newcar-card .wa-registration-date-button svg {
+        visibility: visible;
+    }
+}
+
+.wa-registration-date-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+}
+
+.wa-registration-date-picker {
+    position: fixed;
+    box-sizing: border-box;
+    width: min(260px, calc(100vw - 16px));
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+    padding: 10px;
+    border: 1px solid #2f6df6;
+    border-radius: 8px;
+    outline: none;
+    background: #fff;
+    color: #152c4e;
+    box-shadow: 0 8px 24px rgba(15, 36, 63, 0.18);
+}
+
+.wa-registration-date-picker header,
+.wa-registration-date-picker footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.wa-registration-date-picker footer {
+    justify-content: flex-end;
+    margin-top: 8px;
+}
+
+.wa-registration-date-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    text-align: center;
+    font-size: 13px;
+}
+
+.wa-registration-date-grid span {
+    padding: 6px 0;
+}
+
+.wa-registration-date-picker header button,
+.wa-registration-date-grid button {
+    display: grid;
+    place-items: center;
+    min-height: 29px;
+    padding: 4px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.wa-registration-date-picker header button:hover,
+.wa-registration-date-grid button:hover {
+    background: #eaf0f8;
+}
+
+.wa-registration-date-grid button.wa-registration-date-previous {
+    background: #eaf2ff;
+    color: #355a9c;
+    box-shadow: inset 0 0 0 1px #b6cdf8;
+}
+
+.wa-registration-date-grid button[aria-pressed='true'] {
+    background: #235ed7;
+    color: #fff;
+}
+
+.wa-registration-date-grid button:disabled {
+    background: #f3f4f6;
+    color: #8a94a3;
+    cursor: not-allowed;
+}
+
+.wa-registration-date-grid button.wa-registration-date-previous:disabled {
+    box-shadow: inset 0 0 0 1px #cdd5df;
+}
+
+.wa-registration-date-confirm .wa-action-confirm-header {
+    background: var(--wa-navy);
+}
+
+.wa-registration-date-confirm .wa-action-confirm-header strong {
+    color: #fff;
+}
+
+.wa-registration-date-confirm .wa-action-confirm-content p {
+    margin: 0 0 10px;
+}
+
+.wa-registration-date-confirm table {
+    width: min(260px, 100%);
+    margin: 0 auto 8px;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.wa-registration-date-confirm table :is(th, td) {
+    height: 32px;
+    border: 1px solid var(--wa-line-strong);
+}
+
+.wa-registration-date-confirm th {
+    background: #f0f3f7;
 }
 
 .wa-excel-password-content {

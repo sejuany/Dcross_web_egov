@@ -61,7 +61,7 @@ public class CustomerController {
 						"result", numplateService.getCustomerNumplateSelection(token)));
 	}
 
-	/** 공개 토큰에 연결된 신청건의 누락된 환불정보를 저장한다. */
+	/** 공개 토큰에 연결된 신청건의 변경된 환불정보를 저장한다. */
 	@PostMapping("/numplate-selection/refund-info")
 	public ResponseEntity<Map<String, Object>> saveNumplateRefundInfo(
 			@RequestBody Map<String, Object> param) {

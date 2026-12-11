@@ -1005,18 +1005,51 @@
     
 }
 
-.numplate-refund-form {
-    display: flex;
-    flex-direction: column;
-    min-height: min(560px, 65dvh);
-    padding-top: 24px;
+.numplate-customer-card.numplate-refund-card {
+    width: min(540px, 100%);
 }
-.numplate-refund-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-.numplate-refund-row { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: 12px; margin-bottom: 18px; }
-.numplate-refund-row > label { color: #334155; font-size: 14px; font-weight: 700; }
-.numplate-refund-account { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px; }
-.numplate-refund-row .customer-input { min-width: 0; box-sizing: border-box; background: #fff; color: #1e293b; }
-.numplate-customer-card .numplate-refund-submit { margin-top: auto; padding-top: 32px; }
+.numplate-refund-card .numplate-page-heading { margin-bottom: 24px; }
+.numplate-refund-form > p { margin: 0; color: #475569; font-size: 14px; }
+.numplate-refund-row { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: 12px; }
+.numplate-refund-form .numplate-refund-account-hint { margin: 0; color: #64748b; font-size: 14px; line-height: 1.5; }
+.numplate-refund-form .numplate-refund-panel + .numplate-refund-account-hint { margin-top: 10px; }
+.numplate-refund-row .customer-input {
+    min-width: 0;
+    box-sizing: border-box;
+    border-radius: 8px;
+    background: #fff;
+    color: #102c57;
+}
+.numplate-refund-panel {
+    min-width: 0;
+    margin: 0;
+    padding: 4px 16px;
+    border: 1px solid #e1e8f1;
+    border-radius: 12px;
+    background: #f7f9fc;
+}
+.numplate-refund-fields .numplate-refund-row { padding: 10px 0; }
+.numplate-saved-refund .numplate-refund-row { padding: 13px 0; }
+.numplate-refund-panel .numplate-refund-row + .numplate-refund-row { border-top: 1px solid #e1e8f1; }
+.numplate-refund-row > label,
+.numplate-saved-refund dt { color: #475569; font-size: 14px; font-weight: 600; }
+.numplate-saved-refund dd { margin: 0; color: #102c57; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.numplate-saved-account { font-variant-numeric: tabular-nums; letter-spacing: .05em; }
+.numplate-customer-card .numplate-refund-submit { justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.numplate-refund-submit .customer-btn {
+    flex: 0 1 auto;
+    gap: 8px;
+    min-height: 48px;
+    height: auto;
+    padding: 0 18px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 700;
+}
+.numplate-refund-submit .customer-btn-outline { border-color: #c5d2e2; }
+.numplate-refund-submit .numplate-refund-cancel { min-width: 96px; }
+.numplate-refund-submit .customer-btn-primary { min-width: 136px; }
+.numplate-refund-submit .customer-btn:focus-visible { outline: 2px solid #1d5db2; outline-offset: 3px; }
 .numplate-refund-confirm { text-align: center; }
 .numplate-refund-confirm > h4 {
     margin: -26px -26px 22px;
@@ -1032,9 +1065,9 @@
 .numplate-refund-summary { display: grid; gap: 8px; margin: 36px 0; padding: 0; list-style-position: inside; font-size: 15px; overflow-wrap: anywhere; }
 
 @media (max-width: 560px) {
-    .numplate-refund-form { padding-top: 18px; }
-    .numplate-refund-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-    .numplate-refund-account { grid-template-columns: 110px minmax(0, 1fr); }
+    .numplate-refund-row { grid-template-columns: 86px minmax(0, 1fr); gap: 8px; }
+    .numplate-refund-submit .customer-btn { flex: 1; min-width: 0; padding-inline: 8px; }
+    .numplate-refund-submit .customer-btn-primary { flex: 1.2; }
 }
 
 @keyframes numplate-timer-pulse {

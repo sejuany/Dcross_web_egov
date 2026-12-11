@@ -187,10 +187,14 @@ public class NumPlateService {
         return numPlateMapper.getNumPlateSupplyList(request);
     }
 
-    public List<Map<String, Object>> getProcessList(Map<String, Object> request, UserDto user) {
+    public Map<String, Object> getProcessList(Map<String, Object> request, UserDto user) {
         Map<String, Object> param = managerParam(user);
+        boolean dealerManager = "Y".equals(numPlateMapper.selectDealerManager(param));
         String conditionType = Objects.toString(request.get("conditionType"), "");
-        if (!"BUY_NM".equals(conditionType) && !"CAR_NO".equals(conditionType)) {
+        if ("MEMBER_NM".equals(conditionType) && !dealerManager) {
+            throw new BusinessException("담당 SP명 검색 권한이 없습니다.", 403);
+        }
+        if (!Set.of("BUY_NM", "CAR_NO", "MEMBER_NM").contains(conditionType)) {
             conditionType = "";
         }
         String keyword = Objects.toString(request.get("keyword"), "").trim();
@@ -202,16 +206,16 @@ public class NumPlateService {
         param.put("CONDITION", keyword);
         param.put("TODAY", Boolean.TRUE.equals(request.get("todayOnly")) ? "Y" : "");
         param.put("PROCESS_TYPE", processType);
-        String dealerManager = "Y".equals(numPlateMapper.selectDealerManager(param)) ? "Y" : "N";
-        param.put("DEALER_MANAGER_YN", dealerManager);
-        return numPlateMapper.getProcessList(param).stream().map(row -> {
+        param.put("DEALER_MANAGER_YN", dealerManager ? "Y" : "N");
+        List<Map<String, Object>> rows = numPlateMapper.getProcessList(param).stream().map(row -> {
             Map<String, Object> item = new HashMap<>(row);
             item.put("PROC_ST_NM", processStatusName(item));
             item.put("INSTALL_CHECK", Objects.toString(item.get("SERVICE_ID"), "").startsWith("N")
                     || !Objects.toString(item.get("INSTALL_TM"), "").isBlank() ? "○" : "✘");
-            item.put("DEALER_MANAGER_YN", dealerManager);
+            item.put("DEALER_MANAGER_YN", param.get("DEALER_MANAGER_YN"));
             return item;
         }).toList();
+        return Map.of("success", true, "list", rows, "dealerManager", dealerManager);
     }
 
     public List<Map<String, Object>> getOfflineList(Map<String, Object> request, UserDto user) {

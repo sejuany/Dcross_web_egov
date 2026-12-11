@@ -184,6 +184,14 @@
                = SUBSTR(#{TEL_NO}, -8)
     </update>
 
+    <sql id="returnPhotoFlags">
+        CASE WHEN TNI.IMAGE1 IS NOT NULL OR TNI.IMAGE1_PATH IS NOT NULL THEN 'Y' ELSE 'N' END AS IMAGE1_YN,
+        CASE WHEN TNI.IMAGE2 IS NOT NULL OR TNI.IMAGE2_PATH IS NOT NULL THEN 'Y' ELSE 'N' END AS IMAGE2_YN,
+        CASE WHEN TNI.IMAGE3 IS NOT NULL OR TNI.IMAGE3_PATH IS NOT NULL THEN 'Y' ELSE 'N' END AS IMAGE3_YN,
+        CASE WHEN TNI.IMAGE4 IS NOT NULL OR TNI.IMAGE4_PATH IS NOT NULL THEN 'Y' ELSE 'N' END AS IMAGE4_YN,
+        CASE WHEN TNI.IMAGE5 IS NOT NULL OR TNI.IMAGE5_PATH IS NOT NULL THEN 'Y' ELSE 'N' END AS IMAGE5_YN
+    </sql>
+
     <!-- 기존 RegSendList.do가 실제 사용하던 selectDiscontinuedNumplate와 같은 폐판처리 목록 -->
     <select id="getReturnList" parameterType="map" resultType="map">
         SELECT R.*
@@ -192,7 +200,7 @@
                    DECODE(TC.ETC1, 'Y', DECODE(TC.ETC2, 'Y', '2차반납완료', '1차반납완료'), '폐판처리요청') PROC_ST,
                    TO_CHAR(TS.JUDGE_DT, 'YYYY-MM-DD') JUDGE_DT, NM.GUBUN,
                    TO_CHAR(TC.INSTALL_DT, 'YYYY-MM-DD') INSTALL_DT, TC.TASK_CD NUM_GB,
-                   TT.ETC5, TS.COMPANY_ID
+                   TT.ETC5, TS.COMPANY_ID, <include refid="returnPhotoFlags"/>
               FROM TM_NUM_MANAGER NM, TR_TRNSNAME TT, TR_TRNSNAME_BUY TB,
                    TR_TRNSNAME_SELL TL, TR_CARNO_DETACH TC, TR_SERVICE TS, TR_NUMPLATE_IMAGES TNI
              WHERE SUBSTR(REPLACE(PKG_COMMON.FN_DECRYPT(NM.TEL_NO), '-', ''), -8)
@@ -215,7 +223,7 @@
                    DECODE(TC.ETC1, 'Y', DECODE(TC.ETC2, 'Y', '2차반납완료', '1차반납완료'), '폐판처리요청') PROC_ST,
                    TO_CHAR(TS.JUDGE_DT, 'YYYY-MM-DD') JUDGE_DT, NM.GUBUN,
                    TO_CHAR(TC.INSTALL_DT, 'YYYY-MM-DD') INSTALL_DT, TC.TASK_CD NUM_GB,
-                   TT.ETC5, TS.COMPANY_ID
+                   TT.ETC5, TS.COMPANY_ID, <include refid="returnPhotoFlags"/>
               FROM TM_NUM_MANAGER NM, TR_TRNSNAME TT, TR_TRNSNAME_BUY TB,
                    TR_TRNSNAME_SELL TL, TR_CARNO_DETACH TC, TR_SERVICE TS, TR_NUMPLATE_IMAGES TNI
              WHERE SUBSTR(REPLACE(PKG_COMMON.FN_DECRYPT(NM.TEL_NO), '-', ''), -8)
@@ -238,7 +246,7 @@
                    DECODE(TC.ETC1, 'Y', DECODE(TC.ETC2, 'Y', '2차반납완료', '1차반납완료'), '폐판처리요청') PROC_ST,
                    TO_CHAR(TS.JUDGE_DT, 'YYYY-MM-DD') JUDGE_DT, NM.GUBUN,
                    TO_CHAR(TC.INSTALL_DT, 'YYYY-MM-DD') INSTALL_DT, TC.TASK_CD NUM_GB,
-                   DECODE(TM.MDF_GB, 'BNUM', 'Y', '') ETC5, TS.COMPANY_ID
+                   DECODE(TM.MDF_GB, 'BNUM', 'Y', '') ETC5, TS.COMPANY_ID, <include refid="returnPhotoFlags"/>
               FROM TM_NUM_MANAGER NM, TR_MODIFY TM, TR_CARNO_DETACH TC,
                    TR_SERVICE TS, TR_NUMPLATE_IMAGES TNI
              WHERE SUBSTR(REPLACE(PKG_COMMON.FN_DECRYPT(NM.TEL_NO), '-', ''), -8)
@@ -771,12 +779,12 @@
 	     WHERE D.NUMPLATE_MSG_TOKEN = #{TOKEN}
 	</select>
 
-	<!-- 고객 토큰에 연결된 신청건의 누락된 환불정보만 저장한다. -->
+	<!-- 고객 토큰에 연결된 신청건의 변경된 환불정보만 저장한다. -->
 	<update id="updateCustomerNumplateRefundInfo" parameterType="map">
 	    UPDATE TR_NEWCAR N
 	       SET RETURN_NM = #{RETURN_NM},
 	           RT_BANK_CD = #{RT_BANK_CD},
-	           RETURN_NO = #{RETURN_NO},
+	           RETURN_NO = NVL(#{RETURN_NO,jdbcType=VARCHAR}, N.RETURN_NO),
 	           UPD_USER = 'CUSTOMER',
 	           UPD_DATE = SYSDATE
 	     WHERE N.SERVICE_ID = (
@@ -784,8 +792,12 @@
 	                 FROM TR_CARNO_DETACH D
 	                WHERE D.NUMPLATE_MSG_TOKEN = #{TOKEN}
 	           )
-	       AND N.BOND_AMT &gt; 0
-	       AND (TRIM(N.RETURN_NM) IS NULL OR TRIM(N.RT_BANK_CD) IS NULL OR TRIM(N.RETURN_NO) IS NULL)
+	       AND (#{RETURN_NO,jdbcType=VARCHAR} IS NOT NULL
+	         OR (TRIM(N.RT_BANK_CD) = #{RT_BANK_CD} AND TRIM(N.RETURN_NO) IS NOT NULL))
+	       AND (DECODE(TRIM(N.RETURN_NM), #{RETURN_NM}, 0, 1) = 1
+	         OR DECODE(TRIM(N.RT_BANK_CD), #{RT_BANK_CD}, 0, 1) = 1
+	         OR (#{RETURN_NO,jdbcType=VARCHAR} IS NOT NULL
+	             AND DECODE(REPLACE(TRIM(N.RETURN_NO), '-', ''), #{RETURN_NO,jdbcType=VARCHAR}, 0, 1) = 1))
 	</update>
 
 	<!-- 8천만원 이상 법인 차량의 번호판 종류를 실제 번호 조회 전에 저장한다. -->
@@ -834,11 +846,9 @@
 	                 FROM TR_NEWCAR N
 	                WHERE N.SERVICE_ID = TR_CARNO_DETACH.SERVICE_ID
 	                  AND N.REQ_CAR_NO IS NULL
-	                  AND (N.BOND_AMT IS NULL OR N.BOND_AMT &lt;= 0 OR (
-	                      TRIM(N.RETURN_NM) IS NOT NULL
-	                      AND TRIM(N.RT_BANK_CD) IS NOT NULL
-	                      AND TRIM(N.RETURN_NO) IS NOT NULL
-	                  ))
+	                  AND TRIM(N.RETURN_NM) IS NOT NULL
+	                  AND TRIM(N.RT_BANK_CD) IS NOT NULL
+	                  AND TRIM(N.RETURN_NO) IS NOT NULL
 	           )
 	</update>
 
@@ -1105,11 +1115,22 @@
         FROM DUAL
     </select>
 
+    <sql id="processListSpNameFilter">
+        <if test="'MEMBER_NM'.equals(cOPTION)">
+            AND #{DEALER_MANAGER_YN} = 'Y'
+            AND TS.WORK_CD = '010'
+            AND TS.COMPANY_ID LIKE 'W%'
+            AND TMD.MEMBER_NM LIKE '%' || #{CONDITION} || '%'
+        </if>
+    </sql>
+
 <select id="getProcessList" parameterType="map"
         resultType="map">
         SELECT TS.SERVICE_ID AS SERVICE_ID, TC.CAR_NO AS CAR_NO, TC.POST_CAR_NO AS POST_CAR_NO, TS.COMPANY_ID,
                CASE WHEN #{DEALER_MANAGER_YN} = 'Y' AND TS.WORK_CD = '010' AND TS.COMPANY_ID LIKE 'W%' THEN TS.LINK_ID END AS LINK_ID,
                CASE WHEN #{DEALER_MANAGER_YN} = 'Y' AND TS.WORK_CD = '010' AND TS.COMPANY_ID LIKE 'W%' THEN TMD.MEMBER_NM END AS MEMBER_NM,
+               CASE WHEN #{DEALER_MANAGER_YN} = 'Y' THEN SUBSTR(TRIM(TT.CARID_NO), -6) END AS CARID_LAST6,
+               CAST(NULL AS VARCHAR2(10)) AS REGIST_DATE,
                TB.BUY_NM AS BUY_NM, TS.PROC_ST AS PROC_ST, NULL AS OWNER_NM,
                TO_CHAR(TL.EXPIRE_DT + 14,'YYYY-MM-DD') AS EXPIRE_DT,
                CASE WHEN TNI.IMAGE1 IS NULL THEN '' ELSE 'Y' END AS IMAGE1,
@@ -1185,10 +1206,13 @@
            <if test="'CAR_NO'.equals(cOPTION)">
            AND (TS.CAR_NO LIKE  '%' || #{CONDITION} || '%'  or TC.POST_CAR_NO LIKE  '%' ||  #{CONDITION} || '%')
            </if>
+           <include refid="processListSpNameFilter"/>
     UNION ALL
         SELECT TS.SERVICE_ID AS SERVICE_ID, TC.CAR_NO AS CAR_NO, TC.POST_CAR_NO AS POST_CAR_NO, TS.COMPANY_ID,
                CASE WHEN #{DEALER_MANAGER_YN} = 'Y' AND TS.WORK_CD = '010' AND TS.COMPANY_ID LIKE 'W%' THEN TS.LINK_ID END AS LINK_ID,
                CASE WHEN #{DEALER_MANAGER_YN} = 'Y' AND TS.WORK_CD = '010' AND TS.COMPANY_ID LIKE 'W%' THEN TMD.MEMBER_NM END AS MEMBER_NM,
+               CASE WHEN #{DEALER_MANAGER_YN} = 'Y' THEN SUBSTR(TRIM(TM.CARID_NO), -6) END AS CARID_LAST6,
+               CAST(NULL AS VARCHAR2(10)) AS REGIST_DATE,
                TM.BUY_NM AS BUY_NM, TS.PROC_ST AS PROC_ST, NULL AS OWNER_NM,
                '' AS EXPIRE_DT,
                CASE WHEN TNI.IMAGE1 IS NULL THEN '' ELSE 'Y' END AS IMAGE1,
@@ -1235,10 +1259,13 @@
            <if test="'CAR_NO'.equals(cOPTION)">
            AND (TS.CAR_NO LIKE  '%' || #{CONDITION} || '%'  or TC.POST_CAR_NO LIKE  '%' ||  #{CONDITION} || '%')
            </if>
+           <include refid="processListSpNameFilter"/>
     UNION ALL
         SELECT TS.SERVICE_ID AS SERVICE_ID, TN.REQ_CAR_NO AS CAR_NO, '회수대상X' AS POST_CAR_NO, TS.COMPANY_ID,
             CASE WHEN #{DEALER_MANAGER_YN} = 'Y' AND TS.WORK_CD = '010' AND TS.COMPANY_ID LIKE 'W%' THEN TS.LINK_ID END AS LINK_ID,
             CASE WHEN #{DEALER_MANAGER_YN} = 'Y' AND TS.WORK_CD = '010' AND TS.COMPANY_ID LIKE 'W%' THEN TMD.MEMBER_NM END AS MEMBER_NM,
+            CASE WHEN #{DEALER_MANAGER_YN} = 'Y' THEN SUBSTR(TRIM(TN.CARID_NO), -6) END AS CARID_LAST6,
+            CASE WHEN #{DEALER_MANAGER_YN} = 'Y' THEN TO_CHAR(TN.REGIST_DATE, 'YYYY-MM-DD') END AS REGIST_DATE,
             (SELECT COMPANY_NM FROM TM_COMPANY WHERE COMPANY_ID = TS.COMPANY_ID) AS BUY_NM, TS.PROC_ST AS PROC_ST,
             CASE WHEN TS.WORK_CD = '010' AND TS.COMPANY_ID LIKE 'W%' THEN
                 CASE WHEN (TN.TASK_CD = 'NORML' AND TN.PROC_CD = 'I')
@@ -1266,7 +1293,8 @@
             '' AS INSTALL_TM,
             (SELECT CODE_NM FROM TM_CODE WHERE GROUP_ID = 'DLVGB' AND CODE_ID = TC.DELIVERY_GB) AS LAST_DELIVERY_ADDR,
             TC.TASK_CD AS NUM_GB, '' AS TASK_CD, '' as ETC5
-        FROM TM_NUM_MANAGER NM, TR_NEWCAR TN, TR_CARNO_DETACH TC, TR_SERVICE TS, TR_NUMPLATE_IMAGES TNI, TM_CODE CD, TM_MEMBER_DT TMD
+        FROM TM_NUM_MANAGER NM, TR_NEWCAR TN, TR_CARNO_DETACH TC, TR_SERVICE TS, TR_NUMPLATE_IMAGES TNI, TM_MEMBER_DT TMD
+        <if test='"N".equals(DEALER_MANAGER_YN)'>, TM_CODE CD</if>
         WHERE SUBSTR(REPLACE(PKG_COMMON.FN_DECRYPT(NM.TEL_NO),'-',''),-8) = SUBSTR(REPLACE(#{TEL_NO},'-',''),-8)
             AND #{PROCESS_TYPE} IN ('ALL', 'DELIVERY')
             AND NM.MANAGER_NM = TC.INSTALL_NM
@@ -1274,22 +1302,28 @@
             AND TS.SERVICE_ID = TN.SERVICE_ID
             AND TS.MEMBER_ID = TMD.MEMBER_ID(+)
             AND TS.SERVICE_ID = TNI.SERVICE_ID(+)
-            AND CD.GROUP_ID = 'TPRST'
-            AND TS.PROC_ST = CD.CODE_ID
-            AND TC.FILENAME1 IS NULL
-            AND (TC.ETC2 != 'Y' OR TC.ETC2 IS NULL)
-            AND TS.REQUEST_DT >= SYSDATE - 60
+            <if test='"N".equals(DEALER_MANAGER_YN)'>
+                AND CD.GROUP_ID = 'TPRST'
+                AND TS.PROC_ST = CD.CODE_ID
+                AND TC.FILENAME1 IS NULL
+                AND (TC.ETC2 != 'Y' OR TC.ETC2 IS NULL)
+                AND TS.REQUEST_DT >= SYSDATE - 60
+            </if>
             AND (TC.INSTALL_YN IS NULL OR TC.INSTALL_YN != 'Y')
             AND SUBSTR(PKG_COMMON.FN_DECRYPT(NM.TEL_NO), -8)
                 = SUBSTR(REPLACE(PKG_COMMON.FN_DECRYPT(TC.INSTALL_TEL_NO), '-', ''), -8)
-            AND TC.READY_YN != 'C'
+            <choose>
+                <when test='"Y".equals(DEALER_MANAGER_YN)'>AND NVL(TC.READY_YN, 'N') != 'C'</when>
+                <otherwise>AND TC.READY_YN != 'C'</otherwise>
+            </choose>
             AND TS.PROC_ST NOT IN ('T_CAN', 'DEL', 'W_REQ', 'SAV', 'C_REQ', 'B_REQ')
 
             AND (
-                TRUNC(TN.REGIST_DATE) = TRUNC(SYSDATE)
-                OR TRUNC(TN.REGIST_DATE) &lt; TRUNC(SYSDATE)
-                OR TRUNC(SYSDATE) = (
-                    SELECT MAX(TRUNC(TN.REGIST_DATE) - D.DAY_OFFSET)
+                TRUNC(TN.REGIST_DATE) &lt;= TRUNC(SYSDATE)
+                <choose>
+                    <when test='"Y".equals(DEALER_MANAGER_YN)'>OR EXISTS (SELECT COUNT(*)</when>
+                    <otherwise>OR TRUNC(SYSDATE) = (SELECT MAX(TRUNC(TN.REGIST_DATE) - D.DAY_OFFSET)</otherwise>
+                </choose>
                     FROM (
                         SELECT LEVEL AS DAY_OFFSET
                         FROM DUAL
@@ -1307,9 +1341,14 @@
                             ), '') || ',',
                             ',' || TO_CHAR(TRUNC(TN.REGIST_DATE) - D.DAY_OFFSET, 'YYYYMMDD') || ','
                           ) = 0
+                    <if test='"Y".equals(DEALER_MANAGER_YN)'>
+                        <!-- 등록일 이전의 영업일이 2일 이상이고 오늘 이후에 2일 미만 남았으면 D-2부터 노출한다. -->
+                        HAVING COUNT(*) >= 2
+                           AND COUNT(CASE WHEN TRUNC(TN.REGIST_DATE) - D.DAY_OFFSET > TRUNC(SYSDATE) THEN 1 END) &lt; 2
+                    </if>
                 )
             )
-          <if test="TODAY!=null and !TODAY.equals('')">
+          <if test='"N".equals(DEALER_MANAGER_YN) and TODAY!=null and !TODAY.equals("")'>
            AND ((TC.INSTALL_DT IS NOT NULL AND TC.INSTALL_TM IS NOT NULL) OR (TS.COMPANY_ID = 'CB407' AND TS.PROC_ST = 'N_DLV'))
            </if>
            <if test="'BUY_NM'.equals(cOPTION)">
@@ -1320,6 +1359,7 @@
                 OR TS.CAR_NO LIKE '%' || #{CONDITION} || '%'
                 OR TC.POST_CAR_NO LIKE '%' || #{CONDITION} || '%')
            </if>
+           <include refid="processListSpNameFilter"/>
            ORDER BY INSTALL_DT NULLS FIRST, INSTALL_TM NULLS FIRST
            <if test="TODAY!=null and !TODAY.equals('')">
            , INSTALL_DT ASC, INSTALL_TM ASC

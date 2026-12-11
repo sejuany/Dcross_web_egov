@@ -12,7 +12,7 @@ export const getAdjacentRequestStep = (steps, currentStep, offset) => {
 };
 
 export const isRequestApplicant = (service, user) => {
-    if (user?.MEMBER_GB === 'CA') {
+    if (user?.MEMBER_GB === 'CA' || user?.MEMBER_GB === 'BA') {
         const companyId = String(user.COMPANY_ID || '').trim();
         const branchId = String(user.BRANCH_ID || '').trim();
         return Boolean(companyId && branchId)

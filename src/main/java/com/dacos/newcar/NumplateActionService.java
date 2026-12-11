@@ -188,7 +188,7 @@ public class NumplateActionService {
             throw new BusinessException("오류 내용을 저장하지 못했습니다.", 503);
         }
         // 접수 저장을 완료한 뒤 알림을 보내 알림 장애가 이미 저장된 접수를 취소하지 않게 한다.
-        if (telegramService != null) {
+        if (telegramService != null && telegramService.isSendingEnabled()) {
             try {
                 int seq = (Integer) access.get("REPORT_SEQ");
                 telegramService.sendMessage(String.format(

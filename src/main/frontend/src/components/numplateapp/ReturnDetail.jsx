@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useNavigate, useParams } from 'react-router-dom';
 import { NumplateImageError, toNumplateWebp } from './numplateImageUpload';
+
+const returnPhotos = [[1, '기존 번호판'], [2, '신규 앞 번호판'], [3, '신규 뒤 번호판'], [4, '신분증'], [5, '폐번호판']];
 
 /** 기존 DisNumplateInfoDT.do와 songjangInput.jsp의 폐번호판 촬영·등록 화면. */
 export default function ReturnDetail() {
@@ -12,22 +14,41 @@ export default function ReturnDetail() {
   const [preview, setPreview] = useState('');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+  const [failedPhotos, setFailedPhotos] = useState({});
+  const [expandedPhoto, setExpandedPhoto] = useState(null);
+  const imageButton = useRef(null);
+  const imageUrl = (slot) => `/api/numplateapp/process/${encodeURIComponent(serviceId)}/images/${slot}`;
 
   useEffect(() => {
-    axios.get(`/api/numplateapp/returns/${encodeURIComponent(serviceId)}`)
+    const controller = new AbortController();
+    setDetail(null);
+    setFile(null);
+    setPreview('');
+    setFailedPhotos({});
+    setExpandedPhoto(null);
+    setMessage('');
+    setLoading(true);
+    axios.get(`/api/numplateapp/returns/${encodeURIComponent(serviceId)}`, { signal: controller.signal })
       .then(({ data }) => setDetail(data.data))
-      .catch((error) => setMessage(error.response?.data?.message || '반납 처리 건을 불러오지 못했습니다.'))
-      .finally(() => setLoading(false));
+      .catch((error) => {
+        if (!controller.signal.aborted) setMessage(error.response?.data?.message || '반납 처리 건을 불러오지 못했습니다.');
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, [serviceId]);
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   const selectPhoto = (event) => {
     const selected = event.target.files?.[0] || null;
-    if (preview) URL.revokeObjectURL(preview);
     setFile(selected);
     setPreview(selected ? URL.createObjectURL(selected) : '');
     setMessage('');
+  };
+
+  const closePhoto = () => {
+    setExpandedPhoto(null);
+    imageButton.current?.focus();
   };
 
   const upload = async () => {
@@ -60,11 +81,35 @@ export default function ReturnDetail() {
         <button type="button" onClick={() => navigate('/numplateapp/returns')}>목록</button>
       </div>
 
+      <section className="numplate-status-section">
+        <h2>등록 사진</h2>
+        <div className="numplate-status-images">
+          {returnPhotos.map(([slot, label]) => (
+            <div key={slot}>
+              <strong>{label}</strong>
+              {detail[`IMAGE${slot}_YN`] === 'Y' && !failedPhotos[slot] ? (
+                <button type="button" className="numplate-image-preview" aria-label={`${label} 사진 확대`} onClick={(event) => {
+                  imageButton.current = event.currentTarget;
+                  setExpandedPhoto({ slot, label });
+                }}>
+                  <img src={imageUrl(slot)} alt={`${label} 등록 사진`} loading="lazy"
+                    onError={() => setFailedPhotos((current) => ({ ...current, [slot]: true }))} />
+                </button>
+              ) : <span className="numplate-image-empty">{failedPhotos[slot] ? '불러오기 실패' : '미등록'}</span>}
+            </div>
+          ))}
+        </div>
+      </section>
+
       <div className="numplate-return-summary">
         <strong>{detail.CAR_NO || '-'}</strong>
         <span>{detail.BUY_NM || '-'}</span>
         <small>신규번호 {detail.POST_CAR_NO || '-'}</small>
       </div>
+      {expandedPhoto && <button type="button" className="numplate-image-modal" aria-label={`${expandedPhoto.label} 확대 사진 닫기`}
+        autoFocus onClick={closePhoto} onKeyDown={(event) => { if (event.key === 'Escape') closePhoto(); }}>
+        <img src={imageUrl(expandedPhoto.slot)} alt={`${expandedPhoto.label} 확대 사진`} />
+      </button>}
 
       <div className="numplate-return-photo">
         <h2>폐번호판 사진촬영</h2>

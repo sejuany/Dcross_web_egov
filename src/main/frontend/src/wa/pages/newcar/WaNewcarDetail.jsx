@@ -321,6 +321,21 @@ const WaNewcarDetail = ({
 		? confirmedDeliveryAddress
 		: dsNewCar;
 
+	const deliveryAddressDeadline = Date.parse(`${dsNewCar.REGIST_DATE}T24:00:00+09:00`);
+	const [showDeliveryAddressEdit, setShowDeliveryAddressEdit] = useState(false);
+	React.useEffect(() => {
+		let timer;
+		const updateVisibility = () => {
+			const remaining = deliveryAddressDeadline - Date.now();
+			setShowDeliveryAddressEdit(remaining > 0);
+			if (remaining > 0) {
+				timer = setTimeout(updateVisibility, Math.min(remaining, 2_147_483_647));
+			}
+		};
+		updateVisibility();
+		return () => clearTimeout(timer);
+	}, [deliveryAddressDeadline]);
+
 	const openDeliveryAddressModal = () => {
 		setDeliveryAddressDraft({
 			CARP_ADDRESS: deliveryAddress.CARP_ADDRESS ?? '',
@@ -918,10 +933,12 @@ const WaNewcarDetail = ({
 									<History size={18} strokeWidth={2.3} />
 									<span>번호판선택이력</span>
 								</button>
-								<button type="button" className="wa-detail-delivery-btn" ref={deliveryAddressButtonRef}
-									onClick={openDeliveryAddressModal} aria-haspopup="dialog">
-									<span>등록증 수령지 수정</span>
-								</button>
+								{showDeliveryAddressEdit && (
+									<button type="button" className="wa-detail-delivery-btn" ref={deliveryAddressButtonRef}
+										onClick={openDeliveryAddressModal} aria-haspopup="dialog">
+										<span>등록증 수령지 수정</span>
+									</button>
+								)}
 					        </div>
 				    </div>
 				</div>
