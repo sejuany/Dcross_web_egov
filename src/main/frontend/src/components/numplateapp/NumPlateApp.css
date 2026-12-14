@@ -280,7 +280,6 @@ body:has(.numplate-app-shell) #root { height: auto; min-height: 100dvh; }
 .numplate-result-count { color: #174f8c; font-size: 14px; font-weight: 800; }
 .numplate-today-filter { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; color: #52647a; font-size: 14px; }
 .numplate-today-filter input { width: 20px; min-height: 20px; }
-.numplate-inline-message { padding: 12px; border-radius: 10px; background: #fff1f0; color: #b42318; text-align: center; }
 
 .numplate-process-list { display: grid; gap: 10px; margin-top: 12px; }
 .numplate-process-card { width: 100%; padding: 15px; border: 1px solid #dce3ec; border-radius: 14px; background: #fff; color: inherit; text-align: left; box-shadow: 0 3px 12px rgba(28, 57, 90, .06); }
@@ -369,6 +368,25 @@ body:has(.numplate-app-shell) #root { height: auto; min-height: 100dvh; }
 .numplate-status-badge { display: inline-block; margin-bottom: 18px; font-size: 14px; }
 .numplate-secondary-button { width: 100%; margin-top: 14px; }
 .numplate-status-warning { padding: 13px; border-radius: 11px; background: #fff3cd; color: #7a4d00; font-weight: 700; }
+.numplate-message-dialog {
+  box-sizing: border-box;
+  width: min(calc(100% - 32px), 420px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 24px;
+  overflow: auto;
+  border: 1px solid #dce3ec;
+  border-radius: 18px;
+  background: #fff;
+  color: #172b43;
+  box-shadow: 0 16px 44px rgba(15, 31, 50, .22);
+}
+.numplate-message-dialog::backdrop { background: rgba(15, 31, 50, .55); }
+.numplate-message-dialog h2 { margin: 0; font-size: 22px; }
+.numplate-message-dialog p { margin: 12px 0 20px; font-size: 18px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-line; }
+.numplate-message-dialog-actions { display: flex; gap: 8px; }
+.numplate-message-dialog-actions button { flex: 1; width: auto; min-height: 52px; margin: 0; font-size: 16px; }
+.numplate-message-dialog-actions button:focus-visible { outline: 3px solid #1767ba; outline-offset: 3px; }
 .numplate-status-section { display: block; margin-top: 14px; padding: 16px; border: 1px solid #dce3ec; border-radius: 14px; background: #fff; }
 .numplate-status-section h2 { margin: 0 0 12px; font-size: 17px; }
 .numplate-status-section summary { cursor: pointer; font-weight: 800; }

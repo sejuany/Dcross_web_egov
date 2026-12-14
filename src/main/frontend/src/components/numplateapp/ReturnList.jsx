@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
+import NumPlateMessageDialog from './NumPlateMessageDialog';
 
 /** 기존 RegSendList.jsp의 검색과 폐번호판 처리목록을 모바일 카드로 제공한다. */
 export default function ReturnList() {
@@ -46,7 +47,7 @@ export default function ReturnList() {
         <button type="submit">검색</button>
       </form>
 
-      {message && <p className="numplate-inline-message" role="alert">{message}</p>}
+      <NumPlateMessageDialog message={message} onClose={() => setMessage('')} title="조회 실패" />
       <div className="numplate-process-list">
         {rows.map((row) => (
           <button type="button" className="numplate-process-card" key={row.SERVICE_ID} onClick={() => navigate(`/numplateapp/returns/${encodeURIComponent(row.SERVICE_ID)}`)}>

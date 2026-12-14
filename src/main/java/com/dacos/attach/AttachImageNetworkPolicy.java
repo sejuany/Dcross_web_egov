@@ -64,7 +64,8 @@ public class AttachImageNetworkPolicy {
         boolean login = (AttachImageSessionService.API_PATH + "/login").equals(path);
         if (login) {
             logger.atLevel(allowed ? Level.INFO : Level.WARN).log(
-                    "[AttachImageIP] {} clientIp={}", allowed ? "ALLOWED" : "DENIED", client);
+                    "[AttachImageIP] {} clientIp={}", allowed ? "ALLOWED" : "DENIED",
+                    client.isEmpty() ? "unavailable" : client);
         }
         if (!allowed) {
             if (!login) {
@@ -83,8 +84,8 @@ public class AttachImageNetworkPolicy {
         if (!trustedProxies.contains(peer)) return peer;
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded == null || forwarded.isBlank()) {
-            String realIp = request.getHeader("X-Real-IP");
-            return realIp == null || realIp.isBlank() ? peer : normalizeIp(realIp);
+            String client = normalizeIp(request.getHeader("X-Real-IP"));
+            return trustedProxies.contains(client) ? "" : client;
         }
         String client = peer;
         String[] chain = forwarded.split(",", -1);
@@ -92,7 +93,8 @@ public class AttachImageNetworkPolicy {
         for (int i = chain.length - 1; i >= 0 && trustedProxies.contains(client); i--) {
             client = normalizeIp(chain[i]);
         }
-        return client;
+        // 전달 정보에 신뢰 프록시만 있으면 고객 IP로 사용할 주소가 없다.
+        return trustedProxies.contains(client) ? "" : client;
     }
 
     private static boolean matchesRule(String client, String rule, boolean bits) {

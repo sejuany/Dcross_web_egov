@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
+import NumPlateMessageDialog from './NumPlateMessageDialog';
 import { PUSH_RECEIVED_EVENT } from './firebasePush';
 
 /** TR_PUSH_MESSAGE의 최근 15일 알림을 읽음 상태와 함께 표시한다. */
@@ -12,7 +13,6 @@ export default function NotificationCenter() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    setMessage('');
     try {
       const { data } = await axios.get('/api/numplateapp/notifications');
       setItems(data.list || []);
@@ -55,7 +55,7 @@ export default function NotificationCenter() {
           <button type="button" onClick={load} disabled={loading}>새로고침</button>
         </div>
       </div>
-      {message && <p className="numplate-inline-message" role="alert">{message}</p>}
+      <NumPlateMessageDialog message={message} onClose={() => setMessage('')} title="알림센터 안내" />
       <div className="numplate-notification-list">
         {!loading && !items.length && <p className="numplate-empty">받은 알림이 없습니다.</p>}
         {items.map((item) => (

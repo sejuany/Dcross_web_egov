@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
+import NumPlateMessageDialog from './NumPlateMessageDialog';
 
 const localDate = () => {
   const now = new Date();
@@ -8,7 +9,7 @@ const localDate = () => {
 
 export default function OfflineList() {
   const [search, setSearch] = useState({ conditionType: 'MORTREG_DT', keyword: localDate() });
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState(null);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -20,7 +21,7 @@ export default function OfflineList() {
       const { data } = await axios.post('/api/numplateapp/offline/list', search);
       setRows(data.list || []);
     } catch (error) {
-      setRows([]);
+      setRows(null);
       setMessage(error.response?.data?.message || '오프라인 목록을 조회하지 못했습니다.');
     } finally {
       setLoading(false);
@@ -41,13 +42,13 @@ export default function OfflineList() {
         <input type={search.conditionType === 'MORTREG_DT' ? 'date' : 'search'} value={search.keyword} onChange={(event) => setSearch({ ...search, keyword: event.target.value })} maxLength="50" required />
         <button type="submit" disabled={loading}>{loading ? '조회 중' : '조회'}</button>
       </form>
-      {message && <p className="numplate-inline-message" role="alert">{message}</p>}
+      <NumPlateMessageDialog message={message} onClose={() => setMessage('')} title="조회 실패" />
       <div className="numplate-process-list">
-        {rows.map((row, index) => <article className="numplate-process-card" key={`${row.CAR_NO}-${row.CARID_NO}-${index}`}>
+        {rows?.map((row, index) => <article className="numplate-process-card" key={`${row.CAR_NO}-${row.CARID_NO}-${index}`}>
           <div className="numplate-card-heading"><strong>{row.CAR_NO || '-'}</strong><span>{row.MORTREG_DT || '-'}</span></div>
           <dl><dt>신규번호</dt><dd>{row.CAR_NO === row.PRE_CAR_NO ? '-' : (row.PRE_CAR_NO || '-')}</dd><dt>차종</dt><dd>{row.CAR_NM || '-'}</dd><dt>색상</dt><dd>{row.CAR_KD || '-'}</dd><dt>차대번호</dt><dd>{row.CARID_NO || '-'}</dd></dl>
         </article>)}
-        {!loading && !message && rows.length === 0 && <p className="numplate-empty">조회된 오프라인 등록 건이 없습니다.</p>}
+        {!loading && rows?.length === 0 && <p className="numplate-empty">조회된 오프라인 등록 건이 없습니다.</p>}
       </div>
     </section>
   );

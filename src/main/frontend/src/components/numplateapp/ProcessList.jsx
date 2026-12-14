@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { RefreshCw, Search, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import NumPlateMessageDialog from './NumPlateMessageDialog';
 import { getProcessPath } from './processNavigation';
 
 const processTypes = [['ALL', '전체'], ['INSTALL', '탈부착'], ['DELIVERY', '배송']];
@@ -87,7 +88,7 @@ export default function ProcessList() {
         </div>
       </form>
 
-      {message && <p className="numplate-inline-message" role="alert">{message}</p>}
+      <NumPlateMessageDialog message={message} onClose={() => setMessage('')} title="조회 실패" />
       <div className="numplate-process-list">
         {rows.map((row) => (
           <button type="button" className="numplate-process-card" key={row.SERVICE_ID} onClick={() => open(row)}>

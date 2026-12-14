@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
+import NumPlateMessageDialog from './NumPlateMessageDialog';
 import { enablePushNotifications, firebaseProjectId, firebaseVapidConfigured, PUSH_RECEIVED_EVENT, pushStatus } from './firebasePush';
 
 const permissionLabels = { default: '허용 전', granted: '허용됨', denied: '차단됨', unsupported: '사용 불가' };
+const vapidWarning = firebaseVapidConfigured ? '' : 'dcross-web 프로젝트의 VAPID 공개 키를 설정해야 기기를 등록할 수 있습니다.';
 
 export default function PushDiagnostics() {
   const [server, setServer] = useState(null);
@@ -18,8 +20,13 @@ export default function PushDiagnostics() {
     try {
       const { data } = await axios.get('/api/numplateapp/push/status');
       setServer(data.data);
+      const projectWarning = data.data && data.data.projectId !== firebaseProjectId
+        ? '웹 설정과 서버의 Firebase 프로젝트가 다릅니다. 같은 프로젝트의 설정을 사용해 주세요.'
+        : '';
+      if (projectWarning || vapidWarning) setError([projectWarning, vapidWarning].filter(Boolean).join('\n\n'));
     } catch (failure) {
-      setError(failure.response?.data?.message || '서버의 푸시 상태를 불러오지 못했습니다.');
+      const message = failure.response?.data?.message || '서버의 푸시 상태를 불러오지 못했습니다.';
+      setError([message, vapidWarning].filter(Boolean).join('\n\n'));
     }
   }, []);
 
@@ -87,14 +94,12 @@ export default function PushDiagnostics() {
         <div><span>웹 / 서버 프로젝트</span><strong>{firebaseProjectId} / {server?.projectId || '확인 중'}</strong></div>
         <div><span>알림 클릭 시 접속할 서버</span><strong>{server?.publicBaseUrl || '확인 중'}</strong></div>
       </div>
-      {server && !projectMatches && <p className="numplate-inline-message" role="alert">웹 설정과 서버의 Firebase 프로젝트가 다릅니다. 같은 프로젝트의 설정을 사용해 주세요.</p>}
-      {!firebaseVapidConfigured && <p className="numplate-inline-message" role="alert">dcross-web 프로젝트의 VAPID 공개 키를 설정해야 기기를 등록할 수 있습니다.</p>}
+      <NumPlateMessageDialog title="푸시 테스트 안내" message={error} onClose={() => setError('')} />
       <div className="numplate-request-form">
         <p>① 알림을 허용하고 현재 기기를 등록한 뒤 ② 테스트 알림을 보내세요. 테스트 발송은 30초 간격으로 가능합니다.</p>
         <button type="button" className="numplate-primary-button" onClick={register} disabled={busy || !firebaseVapidConfigured || permission === 'unsupported' || permission === 'denied'}>① 알림 허용 · 현재 기기 등록</button>
         <button type="button" className="numplate-primary-button" onClick={send} disabled={busy || !token || permission !== 'granted' || !server?.firebaseReady || !projectMatches}>② 내 기기로 테스트 보내기</button>
         {busy && <p role="status">처리 중입니다…</p>}
-        {error && <p className="numplate-inline-message" role="alert">{error}</p>}
         {result && <p className="numplate-push-result" role="status">{result}</p>}
         <p role="status">이 화면에서 마지막으로 수신한 알림: {received || '아직 없음'}</p>
         <Link className="numplate-push-link" to="/numplateapp/notifications">③ 알림센터에서 이력 확인</Link>

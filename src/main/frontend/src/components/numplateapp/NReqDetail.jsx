@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useNavigate, useParams } from 'react-router-dom';
+import NumPlateMessageDialog from './NumPlateMessageDialog';
 import { getProcessPath } from './processNavigation';
 
 const show = (value) => value || '-';
@@ -201,10 +202,11 @@ export default function NReqDetail() {
       if (controller.signal.aborted) return;
       setPlateMessage(data.data || {});
       setPlateMessageError('');
-      setMessage(cancel ? '고객 번호 선택 요청을 취소했습니다.' : '고객에게 번호 선택 문자를 발송했습니다.');
       if (cancel) {
         setPlateModalOpen(false); setPlates([]); setSelectedPlate(''); setPlateMessage({});
         await refreshCancelledDetail(controller);
+      } else {
+        setMessage('고객에게 번호 선택 문자를 발송했습니다.');
       }
     } catch (error) {
       if (!controller.signal.aborted) setMessage(error.response?.data?.message || '고객 번호 선택 요청을 처리하지 못했습니다.');
@@ -278,7 +280,16 @@ export default function NReqDetail() {
     }
   };
 
-  if (!detail) return <section className="numplate-process-page"><p className="numplate-inline-message" role="alert">{message || (loading ? '불러오는 중…' : '처리 건이 없습니다.')}</p>{!loading && <button className="numplate-secondary-button" type="button" onClick={() => setRetryCount((value) => value + 1)}>다시 조회</button>}</section>;
+  const messageDialog = <NumPlateMessageDialog message={message} onClose={() => setMessage('')} />;
+  if (!detail) {
+    return (
+      <section className="numplate-process-page">
+        <p className="numplate-empty" role="status">{loading ? '불러오는 중…' : '처리 건을 확인할 수 없습니다.'}</p>
+        {!loading && <button className="numplate-secondary-button" type="button" onClick={() => setRetryCount((value) => value + 1)}>다시 조회</button>}
+        {messageDialog}
+      </section>
+    );
+  }
 
   // N 접수는 배송 확인만 하고, 그 외 건은 일부 회사 예외를 빼고 방문일정을 필수 입력한다.
   const delivery = serviceId.startsWith('N');
@@ -346,7 +357,6 @@ export default function NReqDetail() {
           <input type="checkbox" checked={form.confirmed} onChange={(event) => setForm({ ...form, confirmed: event.target.checked })} required />
           {delivery ? '배송할 번호판과 수령 정보를 확인했습니다.' : '차량·번호판·방문 정보를 모두 확인했습니다.'}
         </label>
-        {message && <p className="numplate-inline-message" role="alert">{message}</p>}
         {refreshRequired && <button type="button" onClick={() => { setPlateMessageBusy(true); refreshCancelledDetail().finally(() => setPlateMessageBusy(false)); }} disabled={plateMessageBusy}>최신 정보 다시 조회</button>}
         {insuranceIssue && <p className="numplate-status-warning" role="alert">보험 관련 요청사항을 먼저 확인해 주세요.</p>}
         {tooEarly && <p className="numplate-status-warning" role="alert">방문 예정시간 30분 전부터 심사요청이 가능합니다.</p>}
@@ -388,7 +398,6 @@ export default function NReqDetail() {
               {plateLoading && <p>번호판을 확인하는 중입니다.</p>}
             </div>
 
-            {message && <p className="numplate-inline-message" role="alert">{message}</p>}
             <p className="numplate-plate-warning">번호를 선택하지 않을 때는 반드시 취소를 눌러 임시 배정을 해제해 주세요.</p>
             <footer>
               <button type="button" onClick={closePlateModal} disabled={plateLoading || plateMessageBusy}>취소</button>
@@ -398,6 +407,7 @@ export default function NReqDetail() {
         </div>
       )}
       {previewIdCard && <button type="button" className="numplate-image-modal" onClick={() => setPreviewIdCard(false)} aria-label="신분증 확대 사진 닫기"><img src={`/api/numplateapp/process/${encodeURIComponent(serviceId)}/images/4`} alt="등록된 신분증 확대 사진" /></button>}
+      {messageDialog}
     </section>
   );
 }

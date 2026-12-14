@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
+import NumPlateMessageDialog from './NumPlateMessageDialog';
 import { NumplateImageError, toNumplateWebp } from './numplateImageUpload';
 
 export default function IdCardUpload() {
@@ -8,7 +9,8 @@ export default function IdCardUpload() {
   const token = params.get('token') || '';
   const [data, setData] = useState(null);
   const [file, setFile] = useState(null);
-  const [message, setMessage] = useState('요청 정보를 확인하는 중입니다.');
+  const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [imageReady, setImageReady] = useState(false);
   const canvasRef = useRef(null);
@@ -16,9 +18,18 @@ export default function IdCardUpload() {
   const drawingRef = useRef(false);
 
   useEffect(() => {
-    axios.get('/api/numplateapp/id-card', { params: { token } })
-      .then(({ data: response }) => { setData(response.data); setMessage(''); })
-      .catch((error) => setMessage(error.response?.data?.message || '유효하지 않은 신분증 등록 주소입니다.'));
+    const controller = new AbortController();
+    setData(null);
+    setFile(null);
+    setMessage('');
+    setLoading(true);
+    axios.get('/api/numplateapp/id-card', { params: { token }, signal: controller.signal })
+      .then(({ data: response }) => { if (!controller.signal.aborted) setData(response.data); })
+      .catch((error) => {
+        if (!controller.signal.aborted) setMessage(error.response?.data?.message || '유효하지 않은 신분증 등록 주소입니다.');
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, [token]);
 
   useEffect(() => {
@@ -121,8 +132,9 @@ export default function IdCardUpload() {
           <button className="numplate-primary-button" type="button" onClick={upload} disabled={saving || !file || !imageReady}>{saving ? '등록 중…' : '사진 등록'}</button>
         </>}
         {data?.UPLOADED && <p className="numplate-status-warning">이미 신분증 사진이 등록되었습니다.</p>}
-        {message && <p className="numplate-inline-message" role="status">{message}</p>}
+        {!data && <p role="status">{loading ? '요청 정보를 확인하는 중입니다.' : '신분증 등록 정보를 확인할 수 없습니다.'}</p>}
       </section>
+      <NumPlateMessageDialog message={message} onClose={() => setMessage('')} />
     </main>
   );
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import LoginPage from './components/member/LoginPage';
 import Layout from './components/layout/Layout';
 import { TabProvider } from './context/TabContext';
@@ -18,7 +18,7 @@ import NumPlateApp from './components/numplateapp/NumPlateApp';
 import NumPlateAppLogin from './components/numplateapp/NumPlateAppLogin';
 import AttachImageList from './components/numplate/AttachImageList';
 import { AttachImageGuard, AttachImageSessionProvider } from './components/numplate/AttachImageSession';
-import { ATTACH_IMAGE_LIST, ATTACH_IMAGE_LOGIN, LEGACY_ATTACH_IMAGE_LIST } from './security/attachImageScope';
+import { ATTACH_IMAGE_LIST, LEGACY_ATTACH_IMAGE_LOGIN, LEGACY_ATTACH_IMAGE_LIST } from './security/attachImageScope';
 import WaNewcarGuide from './guide/WaNewcarGuide';
 import DacosRoutes from './dacos/DacosRoutes';
 import PwaManifest from './components/common/PwaManifest';
@@ -26,12 +26,23 @@ import PwaManifest from './components/common/PwaManifest';
 function App() {
   return (
     <Router>
+      <AppRoutes />
+    </Router>
+  );
+}
+
+function AppRoutes() {
+  const { search } = useLocation();
+  const imageLoginMode = new URLSearchParams(search).get('mode') === 'images';
+  return (
+    <>
       <PwaManifest />
       <CommonPopupProvider>
           <Routes>
             <Route path={LEGACY_ATTACH_IMAGE_LIST} element={<Navigate replace to={ATTACH_IMAGE_LIST} />} />
             <Route element={<AttachImageSessionProvider />}>
-              <Route path={ATTACH_IMAGE_LOGIN} element={<NumPlateAppLogin imageManagement />} />
+              {imageLoginMode && <Route path="/numplateapp/login" element={<NumPlateAppLogin imageManagement />} />}
+              <Route path={LEGACY_ATTACH_IMAGE_LOGIN} element={<NumPlateAppLogin imageManagement />} />
               <Route element={<AttachImageGuard><NumPlateApp /></AttachImageGuard>}>
                 <Route path={ATTACH_IMAGE_LIST} element={<AttachImageList />} />
               </Route>
@@ -66,7 +77,7 @@ function App() {
             </Route>
           </Routes>
       </CommonPopupProvider>
-    </Router>
+    </>
   );
 }
 

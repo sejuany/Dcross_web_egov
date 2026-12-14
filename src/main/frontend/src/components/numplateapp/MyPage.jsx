@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import axios from 'axios';
+import NumPlateMessageDialog from './NumPlateMessageDialog';
 
 export default function MyPage() {
   const [form, setForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
@@ -30,7 +31,7 @@ export default function MyPage() {
         <label><span>현재 비밀번호</span><input name="currentPassword" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength="4" value={form.currentPassword} onChange={change} autoComplete="current-password" required /></label>
         <label><span>신규 비밀번호</span><input name="newPassword" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength="4" value={form.newPassword} onChange={change} autoComplete="new-password" required /></label>
         <label><span>신규 비밀번호 확인</span><input name="confirmPassword" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength="4" value={form.confirmPassword} onChange={change} autoComplete="new-password" required /></label>
-        {message && <p className="numplate-inline-message" role="status">{message}</p>}
+        <NumPlateMessageDialog message={message} onClose={() => setMessage('')} />
         <button className="numplate-primary-button" type="submit" disabled={saving}>{saving ? '변경 중…' : '비밀번호 변경'}</button>
       </form>
     </section>

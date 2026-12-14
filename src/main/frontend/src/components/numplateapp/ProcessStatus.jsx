@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import axios from 'axios';
 import { useNavigate, useParams } from 'react-router-dom';
 import SignatureCanvas from 'react-signature-canvas';
+import NumPlateMessageDialog from './NumPlateMessageDialog';
 import { getProcessPath } from './processNavigation';
 import { NumplateImageError, toNumplateWebp } from './numplateImageUpload';
 
@@ -21,7 +22,7 @@ export default function ProcessStatus() {
   const navigate = useNavigate();
   const [detail, setDetail] = useState(null);
   const [memo, setMemo] = useState('');
-  const [message, setMessage] = useState('');
+  const [notice, setNotice] = useState(null);
   const [loading, setLoading] = useState(false);
   const [working, setWorking] = useState('');
   const [imageVersion, setImageVersion] = useState(0);
@@ -39,7 +40,8 @@ export default function ProcessStatus() {
     const controller = new AbortController();
     loadRequest.current = controller;
     setLoading(true);
-    setMessage('');
+    setWorking('');
+    setNotice(null);
     setDetail(null);
     try {
       const { data } = await axios.get(`/api/numplateapp/process/${encodeURIComponent(serviceId)}`, { signal: controller.signal });
@@ -60,7 +62,10 @@ export default function ProcessStatus() {
       setSubPanelUsed('');
       setSubPanelSaved(false);
     } catch (error) {
-      if (!controller.signal.aborted) setMessage(error.response?.data?.message || '처리결과를 불러오지 못했습니다.');
+      if (!controller.signal.aborted) {
+        const message = error.response?.data?.message || '처리결과를 불러오지 못했습니다.';
+        setNotice({ title: '조회 실패', message });
+      }
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -71,23 +76,28 @@ export default function ProcessStatus() {
     return () => loadRequest.current?.abort();
   }, [load]);
 
-  const run = async (name, action, successMessage) => {
+  const ask = (message, onConfirm) => setNotice({ title: '처리 확인', message, onConfirm, cancellable: true });
+
+  const run = async (name, action, successMessage, onConfirm) => {
+    const signal = loadRequest.current?.signal;
     setWorking(name);
-    setMessage('');
     try {
       const result = await action();
+      if (signal?.aborted) return false;
       if (result?.data?.data) {
         setDetail(result.data.data);
         setMemo(result.data.data.NUM_MEMO_TX || '');
       }
-      setMessage(successMessage);
+      setNotice({ title: '처리 완료', message: successMessage, onConfirm });
       return true;
     } catch (error) {
-      setMessage(error.response?.data?.message
-        || (error instanceof NumplateImageError ? error.message : '요청을 처리하지 못했습니다.'));
+      if (signal?.aborted) return false;
+      const message = error.response?.data?.message
+        || (error instanceof NumplateImageError ? error.message : '요청을 처리하지 못했습니다.');
+      setNotice({ title: '처리 실패', message });
       return false;
     } finally {
-      setWorking('');
+      if (!signal?.aborted) setWorking('');
     }
   };
 
@@ -100,7 +110,7 @@ export default function ProcessStatus() {
   const uploadPhoto = async (slot, file) => {
     if (!file) return;
     if (needsSubPanelChoice && !subPanelSaved) {
-      setMessage('사진 촬영 전에 보조판 사용 여부를 저장해 주세요.');
+      setNotice({ title: '안내', message: '사진 촬영 전에 보조판 사용 여부를 저장해 주세요.' });
       return;
     }
     const ok = await run(
@@ -126,63 +136,66 @@ export default function ProcessStatus() {
     if (ok) setPaper({ type: '', destination: '' });
   };
 
-  const requestIdCard = () => {
-    if (!window.confirm('고객에게 신분증 등록 요청 문자를 보내시겠습니까?')) return;
-    run('id-card', () => axios.post(`/api/numplateapp/process/${encodeURIComponent(serviceId)}/id-card-request`), '신분증 등록 요청 문자를 전송했습니다.');
-  };
+  const requestIdCard = () => ask('고객에게 신분증 등록 요청 문자를 보내시겠습니까?', () => run(
+    'id-card',
+    () => axios.post(`/api/numplateapp/process/${encodeURIComponent(serviceId)}/id-card-request`),
+    '신분증 등록 요청 문자를 전송했습니다.',
+  ));
 
-  const cancelReview = async (event) => {
+  const cancelReview = (event) => {
     event.preventDefault();
-    if (!window.confirm('심사요청을 취소하시겠습니까?')) return;
-    const ok = await run(
-      'cancel',
-      () => axios.post(`/api/numplateapp/process/${encodeURIComponent(serviceId)}/cancel-review`, {
-        reason: cancelReason,
-        customerPaid: revisit.customerPaid,
-        ...(revisit.installDate || revisit.installTime ? {
-          installDate: revisit.installDate, installTime: revisit.installTime,
-        } : {}),
-      }),
-      '심사취소를 요청했습니다.',
-    );
-    if (ok) setCancelReason('');
+    ask('심사요청을 취소하시겠습니까?', async () => {
+      const ok = await run(
+        'cancel',
+        () => axios.post(`/api/numplateapp/process/${encodeURIComponent(serviceId)}/cancel-review`, {
+          reason: cancelReason,
+          customerPaid: revisit.customerPaid,
+          ...(revisit.installDate || revisit.installTime ? {
+            installDate: revisit.installDate, installTime: revisit.installTime,
+          } : {}),
+        }),
+        '심사취소를 요청했습니다.',
+      );
+      if (ok) setCancelReason('');
+    });
   };
 
-  const finishPhotos = async () => {
-    if (!window.confirm('사진 등록을 완료하고 고객에게 완료 문자를 보내시겠습니까?')) return;
-    const ok = await run('complete', () => axios.post(`/api/numplateapp/process/${encodeURIComponent(serviceId)}/photos-complete`), '사진 등록 완료 문자를 전송했습니다.');
-    if (ok) {
-      window.alert('문자발송을 완료했습니다. 반납 목록 화면으로 이동합니다.');
-      navigate('/numplateapp/returns');
-    }
-  };
+  const finishPhotos = () => ask('사진 등록을 완료하고 고객에게 완료 문자를 보내시겠습니까?', () => run(
+    'complete',
+    () => axios.post(`/api/numplateapp/process/${encodeURIComponent(serviceId)}/photos-complete`),
+    '문자발송을 완료했습니다. 반납 목록 화면으로 이동합니다.',
+    () => navigate('/numplateapp/returns'),
+  ));
 
   const saveSignature = () => {
     if (!signatureRef.current || signatureRef.current.isEmpty()) {
-      setMessage('서명을 입력해 주세요.');
+      setNotice({ title: '안내', message: '서명을 입력해 주세요.' });
       return;
     }
     signatureRef.current.getCanvas().toBlob(async (blob) => {
-      if (!blob) return setMessage('서명 이미지를 만들지 못했습니다.');
+      if (!blob) return setNotice({ title: '처리 실패', message: '서명 이미지를 만들지 못했습니다.' });
       const ok = await uploadPhoto(6, new File([blob], 'signature.png', { type: 'image/png' }));
       if (ok) signatureRef.current?.clear();
     }, 'image/png');
   };
 
-  const saveSubPanel = async () => {
+  const saveSubPanel = () => {
     if (!subPanelUsed) {
-      setMessage('보조판 사용 여부를 선택해 주세요.');
+      setNotice({ title: '안내', message: '보조판 사용 여부를 선택해 주세요.' });
       return;
     }
     const current = detail.BOND_YN === 'Y' ? '사용' : (detail.BOND_YN === 'N' ? '미사용' : '고급형');
     const selected = subPanelUsed === 'Y' ? '사용' : '미사용';
-    if (current !== selected && !window.confirm(`보조판 사용 여부를 ${current} → ${selected}(으)로 변경하시겠습니까?`)) return;
-    const ok = await run(
-      'sub-panel',
-      () => axios.post(`/api/numplateapp/process/${encodeURIComponent(serviceId)}/sub-panel`, { used: subPanelUsed }),
-      '보조판 사용 여부를 저장했습니다.',
-    );
-    if (ok) setSubPanelSaved(true);
+    const save = async () => {
+      const ok = await run(
+        'sub-panel',
+        () => axios.post(`/api/numplateapp/process/${encodeURIComponent(serviceId)}/sub-panel`, { used: subPanelUsed }),
+        '보조판 사용 여부를 저장했습니다.',
+      );
+      if (ok) setSubPanelSaved(true);
+    };
+    if (current !== selected) ask(`보조판 사용 여부를 ${current} → ${selected}(으)로 변경하시겠습니까?`, save);
+    else save();
   };
 
   const statusName = detail?.PROC_ST_NM || detail?.PROC_ST || '';
@@ -195,8 +208,16 @@ export default function ProcessStatus() {
   const needsSubPanelChoice = canEditPhotos && Boolean(detail?.BOND_YN)
     && detail.BOND_YN !== 'N' && ![1, 2, 3].every((slot) => hasImage(slot));
 
+  const noticeDialog = <NumPlateMessageDialog {...notice} onClose={() => setNotice(null)} />;
+
   if (!detail) {
-    return <section className="numplate-process-page"><p className="numplate-inline-message" role="alert">{message || (loading ? '불러오는 중입니다.' : '처리 건이 없습니다.')}</p>{!loading && <button type="button" className="numplate-secondary-button" onClick={load}>다시 시도</button>}</section>;
+    return (
+      <section className="numplate-process-page">
+        <p className="numplate-empty" role="status">{loading ? '불러오는 중입니다.' : '처리 건을 확인할 수 없습니다.'}</p>
+        {!loading && <button type="button" className="numplate-secondary-button" onClick={load}>다시 시도</button>}
+        {noticeDialog}
+      </section>
+    );
   }
 
   const now = new Date();
@@ -293,7 +314,7 @@ export default function ProcessStatus() {
         </form>
       )}
 
-      {message && <p className="numplate-inline-message" role="status">{message}</p>}
+      {noticeDialog}
       {preview && <button type="button" className="numplate-image-modal" onClick={() => setPreview(null)} aria-label="확대 사진 닫기"><img src={imageUrl(preview)} alt="확대 사진" /></button>}
     </section>
   );

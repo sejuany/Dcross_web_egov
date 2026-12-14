@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useNavigate, useParams } from 'react-router-dom';
+import NumPlateMessageDialog from './NumPlateMessageDialog';
 import { NumplateImageError, toNumplateWebp } from './numplateImageUpload';
 
 const returnPhotos = [[1, '기존 번호판'], [2, '신규 앞 번호판'], [3, '신규 뒤 번호판'], [4, '신분증'], [5, '폐번호판']];
@@ -72,7 +73,15 @@ export default function ReturnDetail() {
     }
   };
 
-  if (!detail) return <section className="numplate-process-page"><p className="numplate-inline-message" role="alert">{message || (loading ? '불러오는 중…' : '반납 처리 건이 없습니다.')}</p></section>;
+  const messageDialog = <NumPlateMessageDialog message={message} onClose={() => setMessage('')} />;
+  if (!detail) {
+    return (
+      <section className="numplate-process-page">
+        <p className="numplate-empty" role="status">{loading ? '불러오는 중…' : '반납 처리 건을 확인할 수 없습니다.'}</p>
+        {messageDialog}
+      </section>
+    );
+  }
 
   return (
     <section className="numplate-process-page">
@@ -119,9 +128,9 @@ export default function ReturnDetail() {
           {file ? '다시 촬영하기' : '사진 촬영하기'}
           <input type="file" accept="image/jpeg,image/png" capture="environment" disabled={loading} onChange={selectPhoto} />
         </label>
-        {message && <p className="numplate-inline-message" role="alert">{message}</p>}
         <button className="numplate-primary-button" type="button" onClick={upload} disabled={loading || !file}>{loading ? '등록 중…' : '폐번호판 사진 등록'}</button>
       </div>
+      {messageDialog}
     </section>
   );
 }
