@@ -85,12 +85,24 @@
     <update id="updateManagerPushToken" parameterType="map">
         UPDATE TM_NUM_MANAGER
            SET TOKEN = #{TOKEN}
+        <if test="OPT_IN == true">
+             , ETC1 = 'Y'
+        </if>
          WHERE REPLACE(PKG_COMMON.FN_DECRYPT(TEL_NO), '-', '') = #{TEL_NO}
            AND USE_YN = 'Y'
     </update>
 
     <select id="getManagerPushToken" parameterType="map" resultType="string">
         SELECT TOKEN FROM TM_NUM_MANAGER
+         WHERE REPLACE(PKG_COMMON.FN_DECRYPT(TEL_NO), '-', '') = #{TEL_NO}
+           AND USE_YN = 'Y'
+           AND ROWNUM = 1
+    </select>
+
+    <select id="getManagerPushStatus" parameterType="map" resultType="map">
+        SELECT CASE WHEN TRIM(TOKEN) IS NOT NULL THEN 'Y' ELSE 'N' END AS TOKEN_REGISTERED,
+               CASE WHEN ETC1 = 'Y' THEN 'Y' ELSE 'N' END AS PUSH_OPT_IN
+          FROM TM_NUM_MANAGER
          WHERE REPLACE(PKG_COMMON.FN_DECRYPT(TEL_NO), '-', '') = #{TEL_NO}
            AND USE_YN = 'Y'
            AND ROWNUM = 1

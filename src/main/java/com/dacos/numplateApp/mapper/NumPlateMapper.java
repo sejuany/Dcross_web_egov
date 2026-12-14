@@ -33,6 +33,8 @@ public interface NumPlateMapper {
 
     String getManagerPushToken(Map<String, Object> request);
 
+    Map<String, Object> getManagerPushStatus(Map<String, Object> request);
+
     Map<String, Object> getRelayPushTarget(Map<String, Object> request);
 
     int countRecentTestPush(Map<String, Object> request);

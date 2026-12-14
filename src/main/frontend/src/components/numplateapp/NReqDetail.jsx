@@ -28,6 +28,7 @@ export default function NReqDetail() {
   const [detail, setDetail] = useState(null);
   const [form, setForm] = useState({ installDate: '', installTime: '', numMemo: '', confirmed: false });
   const [message, setMessage] = useState('');
+  const [confirmation, setConfirmation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState('');
   const [plateModalOpen, setPlateModalOpen] = useState(false);
@@ -62,6 +63,7 @@ export default function NReqDetail() {
     detailRequest.current = controller;
     setLoading(true);
     setMessage('');
+    setConfirmation(null);
     setDetail(null);
     setPreviewIdCard(false);
     setRefreshRequired(false);
@@ -111,13 +113,24 @@ export default function NReqDetail() {
     }
   };
 
-  const saveSchedule = async () => {
+  const saveSchedule = () => {
     const error = scheduleError(form, detail, today);
     if (error) return setMessage(error);
     // 기존 다코스 예외 담당자는 문자 발송 여부를 선택하고, 그 외 담당자는 기존처럼 함께 발송한다.
-    const sendSms = detail.CAN_SEARCH_NUMPLATE
-      ? window.confirm('고객에게 방문 일정 안내 문자를 발송하시겠습니까?\n취소를 눌러도 일정은 저장됩니다.')
-      : true;
+    if (detail.CAN_SEARCH_NUMPLATE) {
+      setConfirmation({
+        message: '방문 일정을 저장합니다. 고객에게 안내 문자도 보내시겠습니까?',
+        confirmLabel: '문자 보내고 저장',
+        cancelLabel: '문자 없이 저장',
+        onConfirm: () => persistSchedule(true),
+        onCancel: () => persistSchedule(false),
+      });
+    } else {
+      persistSchedule(true);
+    }
+  };
+
+  const persistSchedule = async (sendSms) => {
     setSaving('schedule');
     setMessage('');
     try {
@@ -151,9 +164,15 @@ export default function NReqDetail() {
     }
   };
 
-  const depart = async () => {
+  const depart = () => {
     if (!detail.INSTALL_DT || !savedTime(detail) || form.installDate !== detail.INSTALL_DT || form.installTime !== savedTime(detail)) return setMessage('방문 예정일과 시간을 먼저 저장해 주세요.');
-    if (!window.confirm(detail.READY_YN === 'Y' ? '출발 문자를 다시 보내시겠습니까?' : '고객에게 출발 문자를 보내시겠습니까?')) return;
+    setConfirmation({
+      message: detail.READY_YN === 'Y' ? '출발 문자를 다시 보내시겠습니까?' : '고객에게 출발 문자를 보내시겠습니까?',
+      onConfirm: sendDepartureMessage,
+    });
+  };
+
+  const sendDepartureMessage = async () => {
     setSaving('depart');
     setMessage('');
     try {
@@ -192,8 +211,14 @@ export default function NReqDetail() {
     }
   };
 
+  const askPlateMessageChange = (cancel) => {
+    setConfirmation({
+      message: cancel ? '고객의 번호 선택 요청을 취소하시겠습니까?' : '표시된 후보 번호를 고객에게 문자로 보내시겠습니까?',
+      onConfirm: () => changePlateMessage(cancel),
+    });
+  };
+
   const changePlateMessage = async (cancel) => {
-    if (!window.confirm(cancel ? '고객의 번호 선택 요청을 취소하시겠습니까?' : '표시된 후보 번호를 고객에게 문자로 보내시겠습니까?')) return;
     const controller = detailRequest.current;
     setPlateMessageBusy(true);
     setMessage('');
@@ -280,7 +305,15 @@ export default function NReqDetail() {
     }
   };
 
-  const messageDialog = <NumPlateMessageDialog message={message} onClose={() => setMessage('')} />;
+  const messageDialog = (
+    <NumPlateMessageDialog
+      {...confirmation}
+      message={confirmation?.message || message}
+      title={confirmation ? '처리 확인' : '안내'}
+      cancellable={Boolean(confirmation)}
+      onClose={() => { setConfirmation(null); setMessage(''); }}
+    />
+  );
   if (!detail) {
     return (
       <section className="numplate-process-page">
@@ -384,7 +417,7 @@ export default function NReqDetail() {
               <h3>고객 번호 선택 문자</h3>
               <dl><dt>선택 상태</dt><dd>{plateStatusNames[plateMessage.NUM_SELECT_ST] || plateMessage.NUM_SELECT_ST || '요청 없음'}</dd><dt>확정번호</dt><dd>{plateMessage.CONFIRM_NO || '-'}</dd></dl>
               {plateMessageError && <p role="alert">{plateMessageError}</p>}
-              <div><button type="button" onClick={() => { setPlateMessageBusy(true); loadPlateMessage().finally(() => setPlateMessageBusy(false)); }} disabled={plateLoading || plateMessageBusy}>상태 확인</button><button type="button" onClick={() => changePlateMessage(true)} disabled={plateLoading || plateMessageBusy || Boolean(plateMessageError)} >요청취소</button><button type="button" onClick={() => changePlateMessage(false)} disabled={plateLoading || plateMessageBusy || plates.length === 0 || Boolean(plateMessageError)}>{plateMessageBusy ? '처리 중…' : '문자발송'}</button></div>
+              <div><button type="button" onClick={() => { setPlateMessageBusy(true); loadPlateMessage().finally(() => setPlateMessageBusy(false)); }} disabled={plateLoading || plateMessageBusy}>상태 확인</button><button type="button" onClick={() => askPlateMessageChange(true)} disabled={plateLoading || plateMessageBusy || Boolean(plateMessageError)} >요청취소</button><button type="button" onClick={() => askPlateMessageChange(false)} disabled={plateLoading || plateMessageBusy || plates.length === 0 || Boolean(plateMessageError)}>{plateMessageBusy ? '처리 중…' : '문자발송'}</button></div>
             </section>}
 
             <div className="numplate-plate-list">

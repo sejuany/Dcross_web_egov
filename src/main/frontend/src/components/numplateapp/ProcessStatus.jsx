@@ -270,8 +270,7 @@ export default function ProcessStatus() {
 
       {showPhotos && (
         <section className="numplate-status-section">
-          <h2>번호판 사진 등록</h2>
-          <p className="numplate-photo-guide">기존 앞·뒤 번호판은 한 장에 함께, 신규 앞 번호판과 신규 뒤 번호판은 각각 한 장씩 촬영해 주세요. 사진을 누르면 크게 볼 수 있습니다. 신분증 사진은 필요한 부분만 보이도록 촬영하고 완료 후 휴대폰에서도 삭제해 주세요.</p>
+          <h2>번호판 사진 등록</h2>          
           {needsSubPanelChoice && <div className="numplate-sub-panel-choice">
             <strong>보조판 사용 여부</strong>
             <label><input type="radio" name="subPanelUsed" value="Y" checked={subPanelUsed === 'Y'} onChange={(event) => { setSubPanelUsed(event.target.value); setSubPanelSaved(false); }} /> 사용</label>

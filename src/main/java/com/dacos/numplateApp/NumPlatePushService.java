@@ -100,13 +100,13 @@ public class NumPlatePushService {
 
     /** 로그인 담당자의 현재 브라우저 FCM 토큰을 TM_NUM_MANAGER에 연결한다. */
     @Transactional
-    public void registerToken(UserDto user, String rawToken) {
+    public void registerToken(UserDto user, String rawToken, boolean optIn) {
         String phone = managerPhone(user);
         String token = Objects.toString(rawToken, "").trim();
         if (token.isEmpty() || token.length() > 512) {
             throw new BusinessException("올바른 푸시 토큰이 아닙니다.");
         }
-        Map<String, Object> param = Map.of("TEL_NO", phone, "TOKEN", token);
+        Map<String, Object> param = Map.of("TEL_NO", phone, "TOKEN", token, "OPT_IN", optIn);
         numPlateMapper.clearPushTokenFromOtherManager(param);
         if (numPlateMapper.updateManagerPushToken(param) != 1) {
             throw new BusinessException("푸시 토큰을 저장하지 못했습니다.", 409);
@@ -118,10 +118,11 @@ public class NumPlatePushService {
     }
 
     public Map<String, Object> getStatus(UserDto user) {
-        String token = numPlateMapper.getManagerPushToken(Map.of("TEL_NO", managerPhone(user)));
+        Map<String, Object> status = numPlateMapper.getManagerPushStatus(Map.of("TEL_NO", managerPhone(user)));
         return Map.of("enabled", enabled, "firebaseReady", firebaseMessaging != null,
                 "projectId", projectId, "publicBaseUrl", publicBaseUrl,
-                "tokenRegistered", token != null && !token.isBlank());
+                "tokenRegistered", status != null && "Y".equals(status.get("TOKEN_REGISTERED")),
+                "optIn", status != null && "Y".equals(status.get("PUSH_OPT_IN")));
     }
 
     /** 토큰은 반드시 현재 세션 담당자에게 등록된 값이어야 한다. */

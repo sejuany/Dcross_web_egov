@@ -134,12 +134,13 @@ public class NumPlateController {
                 .body(loginResponse(user, true, session));
     }
 
-    /** 로그인 후 사용자가 알림을 허용했을 때 현재 브라우저 토큰을 담당자에게 연결한다. */
+    /** 현재 브라우저 토큰을 연결한다. optIn이 true이면 담당자가 직접 알림을 켠 이력도 저장한다. */
     @PostMapping("/numplateapp/push/token")
     public ResponseEntity<Map<String, Object>> registerPushToken(
             @RequestBody Map<String, Object> request, HttpSession session) {
         UserDto user = AuthUtil.getLoginUser(session);
-        pushService.registerToken(user, Objects.toString(request.get("token"), ""));
+        pushService.registerToken(user, Objects.toString(request.get("token"), ""),
+                Boolean.TRUE.equals(request.get("optIn")));
         return ResponseEntity.ok(ApiResponse.withKey("result", "OK"));
     }
 

@@ -391,7 +391,7 @@ body:has(.numplate-app-shell) #root { height: auto; min-height: 100dvh; }
 .numplate-status-section h2 { margin: 0 0 12px; font-size: 17px; }
 .numplate-status-section summary { cursor: pointer; font-weight: 800; }
 .numplate-status-section textarea { box-sizing: border-box; width: 100%; min-height: 92px; padding: 10px; border: 1px solid #c9d4e0; border-radius: 10px; font: inherit; resize: vertical; }
-.numplate-action-form { display: grid; grid-template-columns: 120px 1fr auto; gap: 8px; margin-top: 14px; }
+.numplate-action-form { display: grid; grid-template-columns: 152px 1fr auto; gap: 8px; margin-top: 14px; }
 .numplate-action-form select,
 .numplate-action-form input,
 .numplate-action-form button,
@@ -404,7 +404,22 @@ body:has(.numplate-app-shell) #root { height: auto; min-height: 100dvh; }
 .numplate-sub-panel-choice { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 12px; margin: 12px 0; padding: 12px; border: 1px solid #d4d9e0; border-radius: 10px; background: #f8fafc; }
 .numplate-sub-panel-choice label { display: flex; align-items: center; gap: 6px; }
 .numplate-sub-panel-choice input { width: 22px; height: 22px; }
-.numplate-sub-panel-choice button { min-height: 40px; padding: 0 14px; }
+.numplate-sub-panel-choice button {
+  min-width: 88px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #1e66b3;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.numplate-sub-panel-choice button:hover:not(:disabled) { background: #174f8c; }
+.numplate-sub-panel-choice button:focus-visible { outline: 3px solid #1767ba; outline-offset: 3px; }
+.numplate-sub-panel-choice button:disabled { background: #e6eef7; color: #36536f; cursor: default; }
 .numplate-status-images { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
 .numplate-status-images > div { display: grid; gap: 7px; min-width: 0; padding: 10px; border: 1px solid #dce3ec; border-radius: 12px; }
 .numplate-status-images strong { font-size: 13px; }

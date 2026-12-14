@@ -15,6 +15,7 @@ export default function ReturnDetail() {
   const [preview, setPreview] = useState('');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+  const [confirmingUpload, setConfirmingUpload] = useState(false);
   const [failedPhotos, setFailedPhotos] = useState({});
   const [expandedPhoto, setExpandedPhoto] = useState(null);
   const imageButton = useRef(null);
@@ -28,6 +29,7 @@ export default function ReturnDetail() {
     setFailedPhotos({});
     setExpandedPhoto(null);
     setMessage('');
+    setConfirmingUpload(false);
     setLoading(true);
     axios.get(`/api/numplateapp/returns/${encodeURIComponent(serviceId)}`, { signal: controller.signal })
       .then(({ data }) => setDetail(data.data))
@@ -57,7 +59,6 @@ export default function ReturnDetail() {
       setMessage('절단된 폐번호판 사진을 촬영하거나 선택해 주세요.');
       return;
     }
-    if (!window.confirm('절단된 폐번호판 사진이 맞습니까?\n등록 후 반납목록에서 사라집니다.')) return;
     setLoading(true);
     setMessage('');
     try {
@@ -73,7 +74,15 @@ export default function ReturnDetail() {
     }
   };
 
-  const messageDialog = <NumPlateMessageDialog message={message} onClose={() => setMessage('')} />;
+  const messageDialog = (
+    <NumPlateMessageDialog
+      message={confirmingUpload ? '절단된 폐번호판 사진이 맞습니까?\n등록 후 반납목록에서 사라집니다.' : message}
+      title={confirmingUpload ? '폐번호판 사진 등록 확인' : '안내'}
+      cancellable={confirmingUpload}
+      onConfirm={confirmingUpload ? upload : undefined}
+      onClose={() => { setConfirmingUpload(false); setMessage(''); }}
+    />
+  );
   if (!detail) {
     return (
       <section className="numplate-process-page">
@@ -128,7 +137,7 @@ export default function ReturnDetail() {
           {file ? '다시 촬영하기' : '사진 촬영하기'}
           <input type="file" accept="image/jpeg,image/png" capture="environment" disabled={loading} onChange={selectPhoto} />
         </label>
-        <button className="numplate-primary-button" type="button" onClick={upload} disabled={loading || !file}>{loading ? '등록 중…' : '폐번호판 사진 등록'}</button>
+        <button className="numplate-primary-button" type="button" onClick={() => setConfirmingUpload(true)} disabled={loading || !file}>{loading ? '등록 중…' : '폐번호판 사진 등록'}</button>
       </div>
       {messageDialog}
     </section>

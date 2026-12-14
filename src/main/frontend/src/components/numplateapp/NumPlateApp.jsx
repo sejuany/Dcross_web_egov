@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import axios from 'axios';
 import { NavLink, Outlet } from 'react-router-dom';
 import { Bell, BellRing, ClipboardList, PackageCheck, UserRound } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -37,14 +38,25 @@ export function NumPlateInventory() {
 }
 
 function PushPermissionButton() {
-  const [status, setStatus] = useState(pushStatus());
-  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(pushStatus);
+  const [busy, setBusy] = useState(() => pushStatus() === 'granted');
+  const [optIn, setOptIn] = useState(false);
 
   useEffect(() => {
-    if (status !== 'granted') return;
+    if (pushStatus() !== 'granted') return undefined;
+    const controller = new AbortController();
+    const { signal } = controller;
     // 이미 허용한 사용자는 로그인할 때 토큰 갱신만 수행하며 권한 창은 다시 띄우지 않는다.
-    enablePushNotifications({ requestPermission: false }).catch(() => setStatus('error'));
-  }, [status]);
+    enablePushNotifications({ requestPermission: false })
+      .then(async () => {
+        if (signal.aborted) return;
+        const { data } = await axios.get('/api/numplateapp/push/status', { signal });
+        if (!signal.aborted) setOptIn(data?.data?.optIn === true);
+      })
+      .catch(() => { if (!signal.aborted) setStatus(pushStatus() === 'denied' ? 'denied' : 'error'); })
+      .finally(() => { if (!signal.aborted) setBusy(false); });
+    return () => controller.abort();
+  }, []);
 
   const enable = async () => {
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
@@ -55,8 +67,9 @@ function PushPermissionButton() {
     }
     setBusy(true);
     try {
-      await enablePushNotifications();
+      await enablePushNotifications({ optIn: true });
       setStatus('granted');
+      setOptIn(true);
     } catch (error) {
       setStatus(pushStatus() === 'denied' ? 'denied' : 'error');
       window.alert(error.message || '알림을 설정하지 못했습니다.');
@@ -65,13 +78,14 @@ function PushPermissionButton() {
     }
   };
 
-  const label = status === 'granted' ? '알림 켜짐'
+  const activated = status === 'granted' && optIn;
+  const label = activated ? '알림 켜짐'
     : status === 'denied' ? '알림 차단됨'
       : status === 'unsupported' ? '알림 미지원' : '알림 켜기';
 
   return (
     <button type="button" className="numplate-push-button" onClick={enable}
-      disabled={busy || status === 'granted' || status === 'denied' || status === 'unsupported'}>
+      disabled={busy || activated || status === 'denied' || status === 'unsupported'}>
       <BellRing aria-hidden="true" />{busy ? '설정 중' : label}
     </button>
   );

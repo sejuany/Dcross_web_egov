@@ -25,7 +25,7 @@ export const pushStatus = () => {
 };
 
 /** 사용자 동작으로 권한을 받은 뒤 현재 브라우저 토큰을 로그인 담당자에게 연결한다. */
-export async function enablePushNotifications({ requestPermission = true } = {}) {
+export async function enablePushNotifications({ requestPermission = true, optIn = false } = {}) {
   if (!window.isSecureContext) throw new Error('푸시 알림은 HTTPS 또는 PC의 localhost에서 사용할 수 있습니다.');
   if (!firebaseVapidConfigured) throw new Error('dcross-web 프로젝트의 VAPID 공개 키를 먼저 설정해 주세요.');
   if (pushStatus() === 'unsupported') throw new Error('이 브라우저는 푸시 알림을 지원하지 않습니다.');
@@ -44,7 +44,7 @@ export async function enablePushNotifications({ requestPermission = true } = {})
   }
   const token = await getToken(getPushMessaging(), { vapidKey, serviceWorkerRegistration: registration });
   if (!token) throw new Error('푸시 토큰을 발급받지 못했습니다.');
-  await axios.post('/api/numplateapp/push/token', { token });
+  await axios.post('/api/numplateapp/push/token', optIn ? { token, optIn } : { token });
   return token;
 }
 
