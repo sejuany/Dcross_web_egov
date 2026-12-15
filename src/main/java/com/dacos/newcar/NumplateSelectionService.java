@@ -4,6 +4,7 @@ import java.net.URI;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
@@ -204,7 +205,7 @@ public class NumplateSelectionService {
         
 	    
         // 번호판 선택 안내 문자 발송
-        sendNumplateSelectSms(mService, mNewCar, registDate, phoneNo);
+        sendNumplateSelectSms(mService, mNewCar, phoneNo);
     }
 
     // 알림 메세지 생성
@@ -342,7 +343,7 @@ public class NumplateSelectionService {
 	private void sendNumplateSelectSms(
 			Map<String, Object> mService, 
 			Map<String, Object> mNewcar, 
-			String registDate, String phoneNo) {
+			String phoneNo) {
 		
 		String serviceId = Objects.toString(mService.get("SERVICE_ID"), "").trim();
 	    
@@ -358,9 +359,6 @@ public class NumplateSelectionService {
 	    }
 	    
 	    try {
-	    	// 등록예정일 기준 번호판 선택 마감일(D-1)
-	        Date limitDate = getNumplateSelectLimitDate(registDate, 1);
-	        String selectLimitDate = new SimpleDateFormat("MM/dd").format(limitDate);
 	        Map<String, Object> tokenParam = new HashMap<>();
 	        tokenParam.put("SERVICE_ID", serviceId);
 	        tokenParam.put("TOKEN", UUID.randomUUID().toString().replace("-", ""));
@@ -386,7 +384,7 @@ public class NumplateSelectionService {
 	        sms.put("SUBJECT", "번호 선택 안내");
 	        sms.put("PAY_HP_NO", phoneNo);
 
-	        sms.put("TEXT", buildNumplateSelectionSmsText(orderNo, carIdNo, url, selectLimitDate));
+	        sms.put("TEXT", buildNumplateSelectionSmsText(orderNo, carIdNo, url, null));
 
 	        // 기존 토큰을 재사용해도 문자 발송 대상의 조회 기회와 재배정 이력을 갱신한다.
 	        if (common.update(tokenParam, "resetNumplateSelectionForReminder") != 1
@@ -402,19 +400,27 @@ public class NumplateSelectionService {
 	    }
 	}
 
-	public String buildNumplateSelectionSmsText(String orderNo, String carIdNo, String url, String deadline) {
-		return "안녕하세요. 폴스타 오토모티브코리아 환불정보 입력 및 차량번호 선택을 위한 링크를 안내해 드립니다.\r\n"
+	/** 재안내 문자를 만들 때만 등록예정일을 전달한다. */
+	public String buildNumplateSelectionSmsText(String orderNo, String carIdNo, String url, LocalDate reminderRegistrationDay) {
+		boolean reminder = reminderRegistrationDay != null;
+		return "안녕하세요. 폴스타 오토모티브코리아 환불정보 입력 및 차량번호 선택을 위한 링크를 "
+				+ (reminder ? "다시 " : "") + "안내해 드립니다.\r\n\r\n"
 				+ "주문번호 : " + orderNo + "\r\n"
 				+ "차대번호 : " + carIdNo + "\r\n"
 				+ url + "\r\n\r\n"
-				+ "오늘 중으로 위 링크에 접속하셔서 번호를 선택해 주세요.\r\n\r\n"
-				+ "※ 환불금액은 등록 후 차액 발생하는 경우, 등록 당일 오후 5시 이후에 입금됩니다.\r\n\r\n"
+				+ "오늘 중으로 위 링크에 접속하셔서 환불정보 입력 및 번호를 선택해 주세요.\r\n\r\n"
+				+ (reminder ? "" : "※ 환불금액은 등록 후 차액 발생하는 경우, 등록당일 오후 5시 ~ 영업일 다음날 내로 입금됩니다.\r\n\r\n")
 				+ "※ 번호 조회 후 5분 내로 선택을 완료해 주세요. (시간 초과 시 재선택 불가)\r\n\r\n"
-				+ "■ 아래 항목이 " + deadline + "까지 완료되어야 원활한 등록이 가능합니다.\r\n\r\n"
-				+ "- 차량대금 납부\r\n"
-				+ "- 등록비용 납부\r\n"
-				+ "- 번호 선택\r\n"
-				+ "- 보험가입\r\n\r\n"
+				+ "■ 등록 전 아래 항목이 완료되어야 원활한 등록이 가능합니다.\r\n"
+				+ "차량대금 납부\r\n"
+				+ "등록비용 납부\r\n"
+				+ "번호 선택\r\n"
+				+ "보험가입\r\n\r\n"
+				+ (reminder ? "■ 자동차보험 가입 안내\r\n"
+						+ "- 가입 필수 기한 : " + reminderRegistrationDay.minusDays(3) + " 까지\r\n"
+						+ "- 보험 시작일 : " + reminderRegistrationDay.minusDays(1) + " 부터 ~\r\n"
+						+ "- 반드시 차대번호로 가입 (차량번호 가입 불가)\r\n"
+						+ "- 차대번호에는 영문 I, O, Q가 사용되지 않습니다.\r\n\r\n" : "")
 				+ "문의사항은 1844-0801(내선 1)로 연락해 주세요.";
 	}
 

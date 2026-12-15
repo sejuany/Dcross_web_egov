@@ -156,6 +156,7 @@
     <!-- 번호판 선택 여부와 관계없이 등록비용을 내지 않은 W 계열 선납 신규등록 건 -->
     <select id="selectNewcarPaymentReminderTargets" resultType="map">
         SELECT TS.SERVICE_ID,
+               TS.COMPANY_ID,
                TS.LINK_ID,
                TN.CARID_NO,
                TN.REQ_CAR_NO,

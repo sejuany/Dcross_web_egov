@@ -1628,28 +1628,36 @@
 	     WHERE SERVICE_ID = #{SERVICE_ID}
 	</update>
 
-	<!-- 오늘 다음 날부터 등록예정일까지 주말과 HOLID 휴일을 제외해 남은 영업일을 계산한다. -->
+	<!-- 오늘이 영업일일 때만 오늘 다음 날부터 등록예정일까지 남은 영업일을 계산한다. -->
 	<sql id="newcarAlertBusinessCalendar">
 	    JOIN (
-	        SELECT TRUNC(SYSDATE) + D.DAY_OFFSET AS CALENDAR_DATE,
-	               SUM(CASE
-	                       WHEN D.DAY_OFFSET > 0
-	                        AND (TRUNC(SYSDATE) + D.DAY_OFFSET
-	                             - TRUNC(TRUNC(SYSDATE) + D.DAY_OFFSET, 'IW')) BETWEEN 0 AND 4
-	                        AND INSTR(
-	                              ',' || NVL((
-	                                  SELECT REPLACE(H.DETAIL_NM, ' ', '')
-	                                    FROM TM_CODE H
-	                                   WHERE H.GROUP_ID = 'ETC..'
-	                                     AND H.CODE_ID = 'HOLID'
-	                                     AND ROWNUM = 1
-	                              ), '') || ',',
-	                              ',' || TO_CHAR(TRUNC(SYSDATE) + D.DAY_OFFSET, 'YYYYMMDD') || ','
-	                            ) = 0
-	                       THEN 1 ELSE 0
-	                   END) OVER (ORDER BY D.DAY_OFFSET ROWS UNBOUNDED PRECEDING) AS BUSINESS_DAYS_LEFT
-	          FROM (SELECT LEVEL - 1 AS DAY_OFFSET FROM DUAL CONNECT BY LEVEL &lt;= 32) D
+	        SELECT D.CALENDAR_DATE,
+	               FIRST_VALUE(D.IS_BUSINESS_DAY) OVER (ORDER BY D.CALENDAR_DATE) AS IS_TODAY_BUSINESS_DAY,
+	               SUM(CASE WHEN D.CALENDAR_DATE > TRUNC(SYSDATE) THEN D.IS_BUSINESS_DAY ELSE 0 END)
+	                   OVER (ORDER BY D.CALENDAR_DATE ROWS UNBOUNDED PRECEDING) AS BUSINESS_DAYS_LEFT
+	          FROM (
+	              SELECT C.CALENDAR_DATE,
+	                     CASE
+	                         WHEN (C.CALENDAR_DATE - TRUNC(C.CALENDAR_DATE, 'IW')) BETWEEN 0 AND 4
+	                          AND INSTR(
+	                                ',' || NVL((
+	                                    SELECT REPLACE(H.DETAIL_NM, ' ', '')
+	                                      FROM TM_CODE H
+	                                     WHERE H.GROUP_ID = 'ETC..'
+	                                       AND H.CODE_ID = 'HOLID'
+	                                       AND ROWNUM = 1
+	                                ), '') || ',',
+	                                ',' || TO_CHAR(C.CALENDAR_DATE, 'YYYYMMDD') || ','
+	                              ) = 0
+	                         THEN 1 ELSE 0
+	                     END AS IS_BUSINESS_DAY
+	                FROM (
+	                    SELECT TRUNC(SYSDATE) + LEVEL - 1 AS CALENDAR_DATE
+	                      FROM DUAL CONNECT BY LEVEL &lt;= 32
+	                ) C
+	          ) D
 	    ) ALERT_CAL ON ALERT_CAL.CALENDAR_DATE = TRUNC(TN.REGIST_DATE)
+	               AND ALERT_CAL.IS_TODAY_BUSINESS_DAY = 1
 	</sql>
 
 	<sql id="newcarNumplateDeliveryBranch">
