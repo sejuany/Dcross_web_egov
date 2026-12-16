@@ -23,6 +23,12 @@ public class P6SpySqlFormatter implements MessageFormattingStrategy {
             return "";
         }
 
+        // 매니저 해시와 재설정 토큰 식별값은 바인딩 값을 포함하는 SQL 로그에서 제외한다.
+        if (sql.contains("/* numplate_credentials */")
+                || (prepared != null && prepared.contains("/* numplate_credentials */"))) {
+            return "";
+        }
+
         // 2. 쿼리 다듬기
         String trimmedSql = sql.trim();
         trimmedSql = trimmedSql.replaceAll("(?m)^\\s*\\n", ""); 

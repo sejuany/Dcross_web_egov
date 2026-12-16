@@ -59,6 +59,7 @@ public class WebConfig implements WebMvcConfigurer {
                         imageApi + "/**",
                         "/api/login",
                         "/api/numplateapp/login",
+                        "/api/numplateapp/password/reset",
                         "/api/numplateapp/passkeys/login/options",
                         "/api/numplateapp/passkeys/login/verify",
                         "/api/numplateapp/id-card",

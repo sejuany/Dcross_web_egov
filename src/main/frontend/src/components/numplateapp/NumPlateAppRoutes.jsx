@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import NumPlateApp, { NumPlateInventory } from './NumPlateApp';
 import NumPlateAppLogin from './NumPlateAppLogin';
+import NumPlatePasswordReset from './NumPlatePasswordReset';
 import NumPlateSessionStatus from './NumPlateSessionStatus';
 import ProcessList from './ProcessList';
 import NReqDetail from './NReqDetail';
@@ -32,6 +33,7 @@ export default function NumPlateAppRoutes() {
   return (
     <Routes>
       <Route path="login" element={<NumPlateAppLogin />} />
+      <Route path="password-reset" element={<NumPlatePasswordReset />} />
       <Route path="id-card" element={<IdCardUpload />} />
       <Route element={<NumPlateAppGuard><NumPlateApp /></NumPlateAppGuard>}>
         {/* 기본 프로세스: 처리목록 → 처리건 입력/심사요청 → 처리결과조회 */}

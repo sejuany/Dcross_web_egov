@@ -33,6 +33,7 @@ public class NumPlateImageSessionInterceptor implements HandlerInterceptor {
         // 기존 이미지 사용자가 ERP 또는 매니저의 새 자격 증명으로 로그인할 수 있다.
         boolean post = "POST".equals(request.getMethod());
         if (post && (path.equals("/api/login") || path.equals("/api/numplateapp/login")
+                || path.equals("/api/numplateapp/password/reset")
                 || path.equals("/api/numplateapp/passkeys/login/options")
                 || path.equals("/api/numplateapp/passkeys/login/verify"))) return true;
         if (sessionPolicy.isExpired(session)) {

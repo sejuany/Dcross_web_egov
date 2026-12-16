@@ -349,8 +349,10 @@ export default function NReqDetail() {
       <div className="numplate-detail-grid">
         {!delivery && <div><span>기존 차량번호</span><strong>{show(detail.CAR_NO)}</strong></div>}
         <div className="numplate-new-number">
-          <span>신규 차량번호</span>
-          <strong>{!delivery && detail.ETC5 === 'Y' ? '번호판재발급' : show(detail.POST_CAR_NO)}</strong>
+          <div className="numplate-new-number-value">
+            <span>신규 차량번호</span>
+            <strong>{!delivery && detail.ETC5 === 'Y' ? '번호판재발급' : show(detail.POST_CAR_NO)}</strong>
+          </div>
           {canSelectPlate && <button type="button" onClick={openPlateModal}>번호판 선택</button>}
         </div>
         <div><span>차명 / 연식</span><strong>{show([detail.CAR_NAME, detail.MADE_YY].filter(Boolean).join(' / '))}</strong></div>

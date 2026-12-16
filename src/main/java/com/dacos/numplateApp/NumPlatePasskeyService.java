@@ -47,16 +47,16 @@ public class NumPlatePasskeyService {
 
     private final SecureRandom secureRandom = new SecureRandom();
     private final NumPlatePasskeyRepository repository;
-    private final NumPlateService numPlateService;
+    private final NumPlateCredentialsService credentials;
     private final RelyingParty relyingParty;
 
     public NumPlatePasskeyService(
             NumPlatePasskeyRepository repository,
-            NumPlateService numPlateService,
+            NumPlateCredentialsService credentials,
             @Value("${numplate.passkey.rp-id:web.dcross.kr}") String rpId,
             @Value("${numplate.passkey.origin:https://web.dcross.kr}") String origin) {
         this.repository = repository;
-        this.numPlateService = numPlateService;
+        this.credentials = credentials;
         this.relyingParty = RelyingParty.builder()
                 .identity(RelyingPartyIdentity.builder().id(rpId).name("DACOS 번호판 업무").build())
                 .credentialRepository(repository)
@@ -126,6 +126,7 @@ public class NumPlatePasskeyService {
                     .stream().map(AuthenticatorTransport::getId).collect(Collectors.joining(",")));
             row.put("BACKUP_ELIGIBLE_YN", result.isBackupEligible() ? "Y" : "N");
             row.put("BACKUP_STATE_YN", result.isBackedUp() ? "Y" : "N");
+            credentials.lockCurrentSession(user);
             repository.save(row);
         } catch (BusinessException exception) {
             throw exception;
@@ -173,10 +174,12 @@ public class NumPlatePasskeyService {
                     "MANAGER_TEL_HASH", phoneHash,
                     "SIGNATURE_COUNT", result.getSignatureCount(),
                     "BACKUP_STATE_YN", result.isBackedUp() ? "Y" : "N");
+            UserDto user = credentials.loginByPasskeyHash(phoneHash);
+            credentials.lockCurrentSession(user);
             if (repository.updateCounter(update) != 1) {
                 throw new BusinessException("등록된 생체 로그인 정보를 찾을 수 없습니다.", 401);
             }
-            return new VerifiedLogin(numPlateService.loginManagerByPasskeyHash(phoneHash), state.rememberMe());
+            return new VerifiedLogin(user, state.rememberMe());
         } catch (BusinessException exception) {
             throw exception;
         } catch (Exception exception) {

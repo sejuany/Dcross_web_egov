@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.sql.Blob;
 import java.sql.SQLException;
@@ -40,7 +39,6 @@ import com.dacos.common.BusinessException;
 import com.dacos.common.CommonService;
 import com.dacos.numplateApp.dto.NumPlateSearchRequest;
 import com.dacos.numplateApp.mapper.NumPlateMapper;
-import com.dacos.util.CryptoUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import javax.imageio.ImageIO;
@@ -89,84 +87,6 @@ public class NumPlateService {
     void configurePublicBaseUrl(String configuredBaseUrl) {
         if (configuredBaseUrl != null && !configuredBaseUrl.isBlank()) {
             publicBaseUrl = configuredBaseUrl.replaceAll("/+$", "");
-        }
-    }
-
-    public UserDto loginManager(Map<String, Object> request) {
-        String phone = Objects.toString(request.get("phone"), "").replaceAll("[^0-9]", "");
-        String password = Objects.toString(request.get("password"), "");
-        if (phone.length() < 8 || phone.length() > 11 || password.isBlank() || password.length() > 100) {
-            throw new BusinessException("휴대폰 번호 또는 비밀번호를 확인해 주세요.", 401);
-        }
-
-        // 비밀번호를 SQL 파라미터나 SQL 로그에 남기지 않고 애플리케이션에서 비교한다.
-        List<Map<String, Object>> managers = numPlateMapper.loginManager(Map.of("TEL_NO", phone));
-        List<Map<String, Object>> matchedManagers = managers.stream()
-                .filter(manager -> passwordMatches(password, Objects.toString(manager.get("ETC6"), "")))
-                .toList();
-        if (matchedManagers.size() != 1) {
-            throw new BusinessException("휴대폰 번호 또는 비밀번호를 확인해 주세요.", 401);
-        }
-
-        return managerUser(matchedManagers.get(0), phone);
-    }
-
-    /** WebAuthn 서명으로 확인된 휴대폰 해시에 현재 사용 중인 담당자를 연결한다. */
-    public UserDto loginManagerByPasskeyHash(String phoneHash) {
-        String normalizedPhoneHash = Objects.toString(phoneHash, "").toLowerCase();
-        if (!normalizedPhoneHash.matches("[0-9a-f]{64}")) {
-            throw new BusinessException("사용 가능한 담당자 계정이 아닙니다.", 401);
-        }
-        // ponytail: 담당자 수가 커지면 TM_NUM_MANAGER에 인덱스된 TEL_NO_HASH 컬럼을 추가한다.
-        List<Map<String, Object>> managers = numPlateMapper.getActiveManagersForPasskey().stream()
-                .filter(manager -> normalizedPhoneHash.equals(CryptoUtils.encryptSHA256(
-                        Objects.toString(manager.get("TEL_NO"), "").replaceAll("[^0-9]", ""))))
-                .toList();
-        if (managers.size() != 1) throw new BusinessException("사용 가능한 담당자 계정이 아닙니다.", 401);
-        String phone = Objects.toString(managers.get(0).get("TEL_NO"), "").replaceAll("[^0-9]", "");
-        if (phone.length() < 8 || phone.length() > 11) {
-            throw new BusinessException("사용 가능한 담당자 계정이 아닙니다.", 401);
-        }
-        return managerUser(managers.get(0), phone);
-    }
-
-    private UserDto managerUser(Map<String, Object> manager, String phone) {
-        UserDto user = new UserDto();
-        user.setLOGIN_ID(Objects.toString(manager.get("TEL_NO"), phone));
-        user.setLOGIN_GB("NUMPLATE_APP");
-        user.setMEMBER_NM(Objects.toString(manager.get("MANAGER_NM"), "번호판 담당자"));
-        user.setCOMPANY_ID(Objects.toString(manager.get("COMPANY_ID"), ""));
-        user.setCOMPANY_NM(Objects.toString(manager.get("COMPANY_NM"), ""));
-        user.setMPHONE_NO(Objects.toString(manager.get("TEL_NO"), phone));
-        user.setUSE_YN("Y");
-        return user;
-    }
-
-    private boolean passwordMatches(String input, String stored) {
-        // 단순 문자열 비교보다 타이밍 차이가 적은 상수 시간 비교를 사용한다.
-        return MessageDigest.isEqual(
-                input.getBytes(StandardCharsets.UTF_8),
-                stored.getBytes(StandardCharsets.UTF_8));
-    }
-
-    @Transactional
-    public void changeManagerPassword(Map<String, Object> request, UserDto user) {
-        Map<String, Object> param = managerParam(user);
-        String current = Objects.toString(request.get("currentPassword"), "");
-        String next = Objects.toString(request.get("newPassword"), "");
-        String confirm = Objects.toString(request.get("confirmPassword"), "");
-        if (!next.matches("[0-9]{4}") || !next.equals(confirm)) {
-            throw new BusinessException("신규 비밀번호 4자리를 동일하게 입력해 주세요.");
-        }
-        List<Map<String, Object>> managers = numPlateMapper.loginManager(param);
-        if (managers.size() != 1
-                || !passwordMatches(current, Objects.toString(managers.get(0).get("ETC6"), ""))) {
-            throw new BusinessException("현재 비밀번호가 일치하지 않습니다.", 400);
-        }
-        if (passwordMatches(current, next)) throw new BusinessException("현재 비밀번호와 다른 번호를 입력해 주세요.");
-        param.put("PWD", next);
-        if (numPlateMapper.updateManagerPassword(param) != 1) {
-            throw new BusinessException("비밀번호를 변경하지 못했습니다.", 409);
         }
     }
 

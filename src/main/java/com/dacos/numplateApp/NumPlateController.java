@@ -49,12 +49,14 @@ public class NumPlateController {
     private final NumPlatePasskeyService passkeyService;
     private final NumPlatePushService pushService;
     private final LoginSessionPolicy loginSessionPolicy;
+    private final NumPlateCredentialsService credentials;
     public NumPlateController(NumPlateService numPlateService, NumPlatePasskeyService passkeyService,
-            NumPlatePushService pushService, LoginSessionPolicy loginSessionPolicy) {
+            NumPlatePushService pushService, LoginSessionPolicy loginSessionPolicy, NumPlateCredentialsService credentials) {
         this.numPlateService = numPlateService;
         this.passkeyService = passkeyService;
         this.pushService = pushService;
         this.loginSessionPolicy = loginSessionPolicy;
+        this.credentials = credentials;
     }
 
     /** 담당자 휴대폰 번호와 비밀번호를 확인하고 번호판 앱 전용 세션을 생성한다. */
@@ -73,7 +75,8 @@ public class NumPlateController {
         if (!phone.isBlank() && !phone.matches("[0-9+()\\s-]+")) {
             throw new BusinessException("휴대폰 번호를 확인해 주세요.", 401);
         }
-        UserDto user = numPlateService.loginManager(request);
+        UserDto user = credentials.login(phone, Objects.toString(request.get("password"), ""),
+                httpRequest.getRemoteAddr());
         boolean passkeyRegistered = passkeyService.hasRegisteredPasskey(user);
         loginSessionPolicy.establishNumPlate(user, rememberMe, httpRequest, httpResponse, session);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -240,10 +243,34 @@ public class NumPlateController {
 
     @PostMapping("/numplateapp/password")
     public ResponseEntity<Map<String, Object>> changeManagerPassword(
-            @RequestBody Map<String, Object> request, HttpSession session) {
+            @RequestBody Map<String, Object> request, HttpSession session,
+            HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         UserDto user = AuthUtil.getLoginUser(session);
-        numPlateService.changeManagerPassword(request, user);
-        return ResponseEntity.ok(ApiResponse.withKey("result", "OK"));
+        if (!"NUMPLATE_APP".equals(user.getLOGIN_GB())) {
+            throw new BusinessException("번호판 앱 로그인이 필요합니다.", 401);
+        }
+        credentials.changePassword(user, Objects.toString(request.get("currentPassword"), ""),
+                Objects.toString(request.get("newPassword"), ""), Objects.toString(request.get("confirmPassword"), ""),
+                httpRequest.getRemoteAddr());
+        loginSessionPolicy.invalidate(httpRequest, httpResponse, session);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.withKey("result", "OK"));
+    }
+
+    @PostMapping("/numplate/password-setup-links")
+    public ResponseEntity<Map<String, Object>> issuePasswordLink(
+            @RequestBody Map<String, Object> request, HttpSession session) {
+        String link = credentials.issuePasswordLink(AuthUtil.getLoginUser(session),
+                Objects.toString(request.get("phone"), ""));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.withKey("url", link));
+    }
+
+    @PostMapping("/numplateapp/password/reset")
+    public ResponseEntity<Map<String, Object>> resetManagerPassword(
+            @RequestBody Map<String, Object> request, HttpServletRequest httpRequest) {
+        credentials.resetPassword(Objects.toString(request.get("token"), ""),
+                Objects.toString(request.get("newPassword"), ""), Objects.toString(request.get("confirmPassword"), ""),
+                httpRequest.getRemoteAddr());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.withKey("result", "OK"));
     }
 
     @GetMapping("/numplateapp/id-card")

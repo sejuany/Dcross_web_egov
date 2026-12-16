@@ -2,6 +2,8 @@ package com.dacos.auth.dto;
 
 import java.io.Serializable;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import lombok.Data;
 
 /**
@@ -28,4 +30,7 @@ public class UserDto implements Serializable {
     private String MEMBER_MAIL;
     private String MPHONE_NO;
     private String LOGIN_DT;
+
+    @JsonIgnore
+    private Long numPlateAuthVersion;
 }

@@ -6,6 +6,7 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
 const PRE_AUTH_PATHS = new Set([
   '/api/login',
   '/api/numplateapp/login',
+  '/api/numplateapp/password/reset',
   `${ATTACH_IMAGE_API}/login`,
   '/api/numplateapp/passkeys/login/options',
   '/api/numplateapp/passkeys/login/verify',
@@ -26,6 +27,7 @@ const AUTH_LIFECYCLE_PATHS = new Set([
   '/api/numplateapp/login',
   '/api/numplateapp/passkeys/login/verify',
   '/api/logout',
+  '/api/numplateapp/password',
   '/api/auth/withauth/verify',
   '/api/auth/mobile/verify',
 ]);

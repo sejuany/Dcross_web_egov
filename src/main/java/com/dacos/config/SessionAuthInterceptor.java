@@ -8,6 +8,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import com.dacos.auth.AuthController;
 import com.dacos.auth.dto.UserDto;
+import com.dacos.numplateApp.NumPlateCredentialsService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -22,8 +23,11 @@ public class SessionAuthInterceptor implements HandlerInterceptor {
 
     private final LoginSessionPolicy sessionPolicy;
 
-    public SessionAuthInterceptor(LoginSessionPolicy sessionPolicy) {
+    private final NumPlateCredentialsService credentials;
+
+    public SessionAuthInterceptor(LoginSessionPolicy sessionPolicy, NumPlateCredentialsService credentials) {
         this.sessionPolicy = sessionPolicy;
+        this.credentials = credentials;
     }
 
     @Override
@@ -43,8 +47,11 @@ public class SessionAuthInterceptor implements HandlerInterceptor {
         }
         Object loginUser = session == null ? null : session.getAttribute(AuthController.SESSION_USER);
 
-        if (loginUser instanceof UserDto) {
-            return true;
+        if (loginUser instanceof UserDto user) {
+            if (!"NUMPLATE_APP".equals(user.getLOGIN_GB()) || credentials.isSessionCurrent(user)) {
+                return true;
+            }
+            sessionPolicy.invalidate(request, response, session);
         }
 
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

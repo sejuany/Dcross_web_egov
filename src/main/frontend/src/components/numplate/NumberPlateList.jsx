@@ -11,6 +11,7 @@ import { useAuth } from '../../context/AuthContext';
 import ErpSection from '../common/ErpSection';
 import ErpField from '../common/ErpField';
 import CommonMultiSelect from '../common/CommonMultiSelect';
+import ManagerPasswordLinkDialog from './ManagerPasswordLinkDialog';
 import { ATTACH_IMAGE_LIST } from '../../security/attachImageScope';
 
 // Register AG Grid modules
@@ -67,6 +68,9 @@ const NumberPlateList = () => {
 	const { tabs, activeTabId, removeTab } = useTabs(); // 탭 관리
     const gridRef = useRef(null);
     const { user } = useAuth(); // 로그인 사용자 정보 가져오기
+    const [passwordLinkOpen, setPasswordLinkOpen] = useState(false);
+    const canIssuePasswordLink = (user?.company_ID || user?.COMPANY_ID)?.toLowerCase() === 'dacos'
+        && ['UA', 'UC'].includes(user?.member_GB || user?.MEMBER_GB);
     const [codeMap, setCodeMap] = useState({});
     const [codeListMap, setCodeListMap] = useState({});
     const [companyList, setCompanyList] = useState([]);
@@ -361,7 +365,7 @@ const NumberPlateList = () => {
 
     useEffect(() => {
         const handleKeyDown = (e) => {
-            if (location.pathname !== '/numplate/number-plate-list') return;
+            if (location.pathname !== '/numplate/number-plate-list' || passwordLinkOpen) return;
 
             switch (e.key) {
                 case 'F2':
@@ -387,7 +391,7 @@ const NumberPlateList = () => {
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [location.pathname, searchFilters]);
+    }, [location.pathname, searchFilters, passwordLinkOpen]);
 
     return (
         <div className="status-container">
@@ -403,6 +407,11 @@ const NumberPlateList = () => {
 				<div className="toolbar-left">
                 </div>
                 <div className="toolbar-right">
+                    {canIssuePasswordLink && (
+                        <button type="button" className="btn-status" onClick={() => setPasswordLinkOpen(true)}>
+                            매니저 비밀번호 설정 링크
+                        </button>
+                    )}
                     {['UA', 'UC', 'UU'].includes(user?.member_GB || user?.MEMBER_GB) && (
                         <button type="button" className="btn-status" onClick={() => window.open(ATTACH_IMAGE_LIST, '_blank', 'noopener')}>
                             탈부착 이미지 관리
@@ -415,6 +424,7 @@ const NumberPlateList = () => {
                     <button className="btn-status" onClick={handleCloseClick}>닫기[F9]</button>
                 </div>
             </div>
+            {passwordLinkOpen && canIssuePasswordLink && <ManagerPasswordLinkDialog onClose={() => setPasswordLinkOpen(false)} />}
 
             {/* 검색 조건 부분 */}
             <ErpSection isHeader={true}>

@@ -77,7 +77,7 @@ export default function NumPlateAppLogin({ imageManagement = false }) {
   const signedIn = managementLogin ? isImageManagementUser(user) : isNumPlateUser(user);
   const activeForm = managementLogin ? accountForm : form;
   const nextPath = typeof requestedPath === 'string' && requestedPath.startsWith('/numplateapp/')
-    && !/^\/numplateapp\/(login2?|images)(?:[/?#]|$)/.test(requestedPath)
+    && !/^\/numplateapp\/(login2?|images|password-reset)(?:[/?#]|$)/.test(requestedPath)
     ? requestedPath : '/numplateapp';
   const destination = managementLogin ? ATTACH_IMAGE_LIST : nextPath;
 
@@ -110,7 +110,7 @@ export default function NumPlateAppLogin({ imageManagement = false }) {
       setMessage('');
       return;
     }
-    const value = target.value.replace(/\D/g, '').slice(0, target.name === 'phone' ? 11 : 100);
+    const value = target.name === 'phone' ? target.value.replace(/\D/g, '').slice(0, 11) : target.value;
     setForm((current) => ({ ...current, [target.name]: value }));
     setMessage('');
   };
@@ -203,8 +203,8 @@ export default function NumPlateAppLogin({ imageManagement = false }) {
           </label>
           <label>
             <span>비밀번호</span>
-            <input name="password" type="password" inputMode={managementLogin ? 'text' : 'numeric'} pattern={managementLogin ? undefined : '[0-9]*'} value={activeForm.password} onChange={change}
-              autoComplete={guideOpen ? 'off' : 'current-password'} maxLength={100} required disabled={busy || guideOpen} />
+            <input name="password" type="password" value={activeForm.password} onChange={change}
+              autoComplete={guideOpen ? 'off' : 'current-password'} maxLength={managementLogin ? 100 : 200} required disabled={busy || guideOpen} />
           </label>
           <div className="numplate-login-options">
             <label className="numplate-login-remember">
@@ -218,6 +218,7 @@ export default function NumPlateAppLogin({ imageManagement = false }) {
           {!managementLogin && passkeySupported && <button className="numplate-passkey-button" type="button" onClick={biometricLogin} disabled={busy || guideOpen}>Face ID·지문으로 로그인</button>}
         </form>
 
+        {!managementLogin && !guideOpen && !busy && <p><Link to="/numplateapp/password-reset" className="numplate-push-link">비밀번호 처음 설정·재설정</Link></p>}
         {!guideOpen && message && <p className="numplate-login-message" role="alert">{message}</p>}
       </section>
     </main>

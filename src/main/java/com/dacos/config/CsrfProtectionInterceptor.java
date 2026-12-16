@@ -36,6 +36,7 @@ public class CsrfProtectionInterceptor implements HandlerInterceptor {
     private static final Set<String> PRE_AUTH_PATHS = Set.of(
             "/api/login",
             "/api/numplateapp/login",
+            "/api/numplateapp/password/reset",
             "/api/numplateapp/process/list",
             "/api/numplateapp/passkeys/login/options",
             "/api/numplateapp/passkeys/login/verify",

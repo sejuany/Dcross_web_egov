@@ -5,30 +5,6 @@
 <mapper namespace="com.dacos.numplateApp.mapper.NumPlateMapper">
 
     <!-- 번호판 앱 전용 로그인: 비밀번호는 SQL 조건/로그에 남기지 않고 서비스에서 비교한다. -->
-    <select id="loginManager" parameterType="map" resultType="map">
-        SELECT COMPANY_ID,
-               COMPANY_NM,
-               MANAGER_NM,
-               PKG_COMMON.FN_DECRYPT(TEL_NO) AS TEL_NO,
-               GUBUN,
-               ETC6
-          FROM TM_NUM_MANAGER
-         WHERE SUBSTR(PKG_COMMON.FN_DECRYPT(TEL_NO), -8)
-               = SUBSTR(REPLACE(#{TEL_NO}, '-', ''), -8)
-           AND USE_YN = 'Y'
-    </select>
-
-    <!-- 운영 Oracle의 해시 함수 지원 여부와 관계없이 Java SHA-256으로 패스키 담당자를 연결한다. -->
-    <select id="getActiveManagersForPasskey" resultType="map">
-        SELECT COMPANY_ID,
-               COMPANY_NM,
-               MANAGER_NM,
-               PKG_COMMON.FN_DECRYPT(TEL_NO) AS TEL_NO,
-               GUBUN
-          FROM TM_NUM_MANAGER
-         WHERE USE_YN = 'Y'
-    </select>
-
     <sql id="passkeyColumns">
         CREDENTIAL_ID, MANAGER_TEL_HASH, USER_HANDLE, PUBLIC_KEY_COSE,
         SIGNATURE_COUNT, TRANSPORTS, BACKUP_ELIGIBLE_YN, BACKUP_STATE_YN
@@ -123,14 +99,6 @@
            AND INS_USER = 'NUMPLATE_TEST'
            AND INS_DATE &gt;= SYSDATE - (30 / 86400)
     </select>
-
-    <update id="updateManagerPassword" parameterType="map">
-        UPDATE TM_NUM_MANAGER
-           SET ETC6 = #{PWD}, PWD_TIME = SYSDATE
-         WHERE SUBSTR(REPLACE(PKG_COMMON.FN_DECRYPT(TEL_NO), '-', ''), -8)
-               = SUBSTR(REPLACE(#{TEL_NO}, '-', ''), -8)
-           AND USE_YN = 'Y'
-    </update>
 
     <update id="clearInvalidPushToken" parameterType="string">
         UPDATE TM_NUM_MANAGER SET TOKEN = NULL WHERE TOKEN = #{value}
