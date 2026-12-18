@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
+import NumPlateNewPasswordField from './NumPlateNewPasswordField';
+import { NEW_PASSWORD_INPUT_MAX_LENGTH, NEW_PASSWORD_RULES, validateNewPassword } from './numplatePasswordPolicy';
 import './NumPlateApp.css';
 
 export default function NumPlatePasswordReset() {
@@ -23,13 +25,9 @@ export default function NumPlatePasswordReset() {
     const form = new FormData(event.currentTarget);
     const newPassword = form.get('newPassword');
     const confirmPassword = form.get('confirmPassword');
-    const length = [...newPassword].length;
-    if (length < 15 || length > 100 || !newPassword.trim()) {
-      setMessage('비밀번호를 15~100자로 입력해 주세요.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setMessage('새 비밀번호가 일치하지 않습니다.');
+    const validationMessage = validateNewPassword(newPassword, confirmPassword);
+    if (validationMessage) {
+      setMessage(validationMessage);
       return;
     }
     setSaving(true);
@@ -48,16 +46,16 @@ export default function NumPlatePasswordReset() {
   return (
     <main className="numplate-login-page">
       <section className="numplate-login-card">
-        <h1>매니저 비밀번호 설정</h1>
+        <h1>비밀번호 설정</h1>
         {complete ? <p role="status">비밀번호를 설정했습니다. 새 비밀번호로 로그인해 주세요.</p> : (
-          <p className="numplate-login-guide">
-            {token ? '새 비밀번호를 15~100자로 설정해 주세요.' : '처음 설정하거나 비밀번호를 잊으셨다면 관리자에게 설정 링크를 요청해 주세요. 링크는 발급 후 15분 동안 한 번 사용할 수 있습니다.'}
+          <p id="numplate-password-rules" className="numplate-login-guide">
+            {token ? NEW_PASSWORD_RULES : ''}
           </p>
         )}
         {token && (
           <form onSubmit={submit}>
-            <label><span>새 비밀번호</span><input name="newPassword" type="password" autoComplete="new-password" maxLength={200} required disabled={saving} /></label>
-            <label><span>새 비밀번호 확인</span><input name="confirmPassword" type="password" autoComplete="new-password" maxLength={200} required disabled={saving} /></label>
+            <NumPlateNewPasswordField disabled={saving} />
+            <label><span>새 비밀번호 확인</span><input name="confirmPassword" type="password" autoComplete="new-password" maxLength={NEW_PASSWORD_INPUT_MAX_LENGTH} required disabled={saving} /></label>
             <button className="numplate-primary-button" type="submit" disabled={saving}>{saving ? '저장 중…' : '비밀번호 저장'}</button>
           </form>
         )}

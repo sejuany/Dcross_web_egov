@@ -265,6 +265,28 @@ body:has(.numplate-app-shell) #root { height: auto; min-height: 100dvh; }
 .numplate-request-form input,
 .numplate-request-form select,
 .numplate-request-form textarea { width: 100%; padding: 9px 11px; }
+.numplate-login-card .numplate-password-field { margin-bottom: 16px; }
+.numplate-login-card .numplate-password-field label { margin-bottom: 0; }
+.numplate-password-input { position: relative; }
+.numplate-password-input > input { padding-inline-end: 52px; }
+.numplate-password-input > input::-ms-reveal { display: none; }
+.numplate-password-input > button {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #52647a;
+  cursor: pointer;
+}
+.numplate-password-input > button:hover { color: #1e66b3; }
+.numplate-password-input > button:focus-visible { outline: 2px solid #1e66b3; outline-offset: -3px; }
+.numplate-password-input > button:disabled { opacity: .55; cursor: default; }
 .numplate-search-form button { padding: 0 15px; border-color: #1e66b3; background: #1e66b3; color: #fff; font-weight: 800; }
 .numplate-process-search-form { position: sticky; top: 58px; z-index: 19; grid-template-columns: 105px minmax(0, 1fr) auto auto; }
 .numplate-process-search-form button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
@@ -339,6 +361,14 @@ body:has(.numplate-app-shell) #root { height: auto; min-height: 100dvh; }
 .numplate-detail-grid > div { min-width: 0; padding: 13px; border: 1px solid #dce3ec; border-radius: 12px; background: #fff; }
 .numplate-detail-grid span,
 .numplate-request-form label > span { display: block; margin-bottom: 5px; color: #718096; font-size: 12px; font-weight: 700; }
+.numplate-password-label-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 6px; margin-bottom: 5px; }
+.numplate-password-label-row label > span { margin-bottom: 0; }
+.numplate-password-rules { color: #b42318; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.numplate-password-checks { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 0; padding: 0; list-style: none; }
+.numplate-password-checks li { display: flex; align-items: center; gap: 4px; color: #52647a; font-size: 13px; font-weight: 700; line-height: 1.4; }
+.numplate-password-checks li[data-state="met"] { color: #187244; }
+.numplate-password-checks li[data-state="unmet"] { color: #b42318; }
+.numplate-password-check-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .numplate-detail-grid strong { display: block; overflow-wrap: anywhere; }
 .numplate-new-number { display: flex; align-items: center; gap: 12px; }
 .numplate-new-number-value { flex: 1; min-width: 0; }

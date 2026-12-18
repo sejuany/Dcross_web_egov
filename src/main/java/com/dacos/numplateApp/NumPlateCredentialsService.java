@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
@@ -26,6 +27,12 @@ public class NumPlateCredentialsService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Set<String> PASSWORD_ADMINS = Set.of("UA", "UC");
+    private static final int MIN_PASSWORD_LENGTH = 12;
+    private static final int MAX_NEW_PASSWORD_LENGTH = 20;
+    private static final int MAX_EXISTING_PASSWORD_LENGTH = 100;
+    private static final Pattern UPPERCASE = Pattern.compile("[A-Z]");
+    private static final Pattern DIGIT = Pattern.compile("[0-9]");
+    private static final Pattern SPECIAL_CHARACTER = Pattern.compile("[\\p{P}\\p{S}]");
     private final NumPlateCredentialMapper mapper;
     private final NumPlateAuthAttempts attempts;
     private final String publicBaseUrl;
@@ -43,7 +50,7 @@ public class NumPlateCredentialsService {
 
     UserDto login(String phoneInput, String password, String address) {
         String phone = normalizePhone(phoneInput);
-        if (!isPasswordLengthValid(password)) throw invalidLogin();
+        if (!isPasswordLengthValid(password, MAX_EXISTING_PASSWORD_LENGTH)) throw invalidLogin();
         attempts.login(address, phone);
         List<Map<String, Object>> rows = mapper.findActiveManager(phone);
         Map<String, Object> manager = rows.size() == 1 ? rows.getFirst() : Map.of();
@@ -133,7 +140,9 @@ public class NumPlateCredentialsService {
     @Transactional
     public void changePassword(UserDto user, String current, String password, String confirmation, String address) {
         validateNewPassword(password, confirmation);
-        if (!isPasswordLengthValid(current)) throw new BusinessException("현재 비밀번호를 확인해 주세요.");
+        if (!isPasswordLengthValid(current, MAX_EXISTING_PASSWORD_LENGTH)) {
+            throw new BusinessException("현재 비밀번호를 확인해 주세요.");
+        }
         String phone = user.getMPHONE_NO();
         attempts.login(address, phone);
         List<Map<String, Object>> managers = mapper.findActiveManager(phone);
@@ -204,14 +213,20 @@ public class NumPlateCredentialsService {
         return phone;
     }
 
-    private static boolean isPasswordLengthValid(String password) {
-        if (password.length() > 200 || password.isBlank()) return false;
+    private static boolean isPasswordLengthValid(String password, int maxLength) {
+        if (password.length() > maxLength * 2 || password.isBlank()) return false;
         int length = password.codePointCount(0, password.length());
-        return length >= 15 && length <= 100;
+        return length >= MIN_PASSWORD_LENGTH && length <= maxLength;
     }
 
     private static void validateNewPassword(String password, String confirmation) {
-        if (!isPasswordLengthValid(password)) throw new BusinessException("비밀번호를 15~100자로 입력해 주세요.");
+        if (!isPasswordLengthValid(password, MAX_NEW_PASSWORD_LENGTH)) {
+            throw new BusinessException("새 비밀번호를 12~20자로 입력해 주세요.");
+        }
+        if (!UPPERCASE.matcher(password).find() || !DIGIT.matcher(password).find()
+                || !SPECIAL_CHARACTER.matcher(password).find()) {
+            throw new BusinessException("영문 대문자, 숫자, 특수기호를 각각 하나 이상 넣어 주세요.");
+        }
         if (!password.equals(confirmation)) throw new BusinessException("새 비밀번호가 일치하지 않습니다.");
     }
 

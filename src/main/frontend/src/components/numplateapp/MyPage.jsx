@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import axios from 'axios';
 import { useAuth } from '../../context/AuthContext';
 import NumPlateMessageDialog from './NumPlateMessageDialog';
+import NumPlateNewPasswordField from './NumPlateNewPasswordField';
+import { NEW_PASSWORD_INPUT_MAX_LENGTH, NEW_PASSWORD_RULES, validateNewPassword } from './numplatePasswordPolicy';
 
 export default function MyPage() {
   const { logout } = useAuth();
@@ -15,9 +17,8 @@ export default function MyPage() {
     event.preventDefault();
     if (saving || changed) return;
     setMessage('');
-    const length = [...form.newPassword].length;
-    if (length < 15 || length > 100 || !form.newPassword.trim()) return setMessage('새 비밀번호를 15~100자로 입력해 주세요.');
-    if (form.newPassword !== form.confirmPassword) return setMessage('신규 비밀번호가 일치하지 않습니다.');
+    const validationMessage = validateNewPassword(form.newPassword, form.confirmPassword);
+    if (validationMessage) return setMessage(validationMessage);
     setSaving(true);
     try {
       await axios.post('/api/numplateapp/password', form);
@@ -36,8 +37,13 @@ export default function MyPage() {
       <div className="numplate-page-title"><h1>마이페이지</h1></div>
       <form className="numplate-request-form" onSubmit={submit}>
         <label><span>현재 비밀번호</span><input name="currentPassword" type="password" maxLength={200} value={form.currentPassword} onChange={change} autoComplete="current-password" required /></label>
-        <label><span>새 비밀번호 (15~100자)</span><input name="newPassword" type="password" maxLength={200} value={form.newPassword} onChange={change} autoComplete="new-password" required /></label>
-        <label><span>새 비밀번호 확인</span><input name="confirmPassword" type="password" maxLength={200} value={form.confirmPassword} onChange={change} autoComplete="new-password" required /></label>
+        <NumPlateNewPasswordField
+          value={form.newPassword}
+          onChange={change}
+          disabled={saving || changed}
+          inlineRules={NEW_PASSWORD_RULES}
+        />
+        <label><span>새 비밀번호 확인</span><input name="confirmPassword" type="password" maxLength={NEW_PASSWORD_INPUT_MAX_LENGTH} value={form.confirmPassword} onChange={change} autoComplete="new-password" required /></label>
         <NumPlateMessageDialog message={message} onClose={() => setMessage('')}
           onConfirm={changed ? () => logout({ redirectTo: '/numplateapp/login' }) : undefined} />
         <button className="numplate-primary-button" type="submit" disabled={saving || changed}>{saving ? '변경 중…' : '비밀번호 변경'}</button>
