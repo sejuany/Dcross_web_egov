@@ -9,6 +9,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import '../../../components/common/CommonPopup.css';
 import AddressSearch from '../common/AddressSearch';
 import RegistrationEmailDomainSelect from './RegistrationEmailDomainSelect';
+import NumplateDisplayHistory from './NumplateDisplayHistory';
 import '../../styles/WaNewcarDetail.css';
 // 첨부서류 모달
 import WaNewcarAttachModal from './WaNewcarAttachModal';
@@ -145,23 +146,21 @@ const WaNewcarDetail = ({
 			const { data } = await axios.get('/api/newcar/numplate-selection/actions', {
 				params: { serviceId: dsService.SERVICE_ID }
 			});
-			setActionHistoryModal({
-				open: true,
-				tab: 'history',
+			setActionHistoryModal(prev => ({
+				...prev,
 				loading: false,
 				error: '',
 				rows: Array.isArray(data?.list) ? data.list : [],
 				imageError: false
-			});
+			}));
 		} catch (e) {
-			setActionHistoryModal({
-				open: true,
-				tab: 'history',
+			setActionHistoryModal(prev => ({
+				...prev,
 				loading: false,
 				error: e.response?.data?.message || '이력을 불러오지 못했습니다.',
 				rows: [],
 				imageError: false
-			});
+			}));
 		}
 	};
 
@@ -1365,9 +1364,20 @@ const WaNewcarDetail = ({
 							>
 								오류제출{errorReportRows.length > 0 ? ` (${errorReportRows.length})` : ''}
 							</button>
+							<button
+								type="button"
+								role="tab"
+								aria-selected={actionHistoryModal.tab === 'display'}
+								className={`wa-numplate-history-tab ${actionHistoryModal.tab === 'display' ? 'active' : ''}`}
+								onClick={() => setActionHistoryModal(prev => ({ ...prev, tab: 'display' }))}
+							>
+								표시내역
+							</button>
 						</div>
 						<div className="wa-numplate-history-content">
-							{actionHistoryModal.loading ? (
+							{actionHistoryModal.tab === 'display' ? (
+								<NumplateDisplayHistory serviceId={dsService?.SERVICE_ID} />
+							) : actionHistoryModal.loading ? (
 								<div className="wa-numplate-history-state">이력을 불러오는 중입니다.</div>
 							) : actionHistoryModal.error ? (
 								<div className="wa-numplate-history-state error">{actionHistoryModal.error}</div>

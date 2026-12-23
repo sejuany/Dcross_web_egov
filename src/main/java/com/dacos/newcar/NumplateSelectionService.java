@@ -409,7 +409,7 @@ public class NumplateSelectionService {
 				+ "차대번호 : " + carIdNo + "\r\n"
 				+ url + "\r\n\r\n"
 				+ "오늘 중으로 위 링크에 접속하셔서 환불정보 입력 및 번호를 선택해 주세요.\r\n\r\n"
-				+ (reminder ? "" : "※ 환불금액은 등록 후 차액 발생하는 경우, 등록당일 오후 5시 ~ 영업일 다음날 내로 입금됩니다.\r\n\r\n")
+				+ "※ 환불금액은 등록 후 차액 발생하는 경우, 등록당일 오후 5시 ~ 영업일 다음날 내로 입금됩니다.\r\n\r\n"
 				+ "※ 번호 조회 후 5분 내로 선택을 완료해 주세요. (시간 초과 시 재선택 불가)\r\n\r\n"
 				+ "■ 등록 전 아래 항목이 완료되어야 원활한 등록이 가능합니다.\r\n"
 				+ "차량대금 납부\r\n"
@@ -1145,8 +1145,11 @@ public class NumplateSelectionService {
 
 			String confirmNo = String.join(",", carNos);
 			drawParam.put("CONFIRM_NO", confirmNo);
-			if (common.update(drawParam, "updateCustomerNumplateCandidates") != 1
-					|| common.update(drawParam, "appendCustomerNumplateLookupMemo") != 1) {
+			// 조회한 10개 번호는 응답 전에 NUMPLATE_SELECT_LIST에 기존 이력 뒤로 함께 저장한다.
+			if (common.update(drawParam, "updateCustomerNumplateCandidates") != 1) {
+				throw new BusinessException("번호판 표시내역을 더 저장할 수 없습니다. 담당자에게 문의해 주세요.");
+			}
+			if (common.update(drawParam, "appendCustomerNumplateLookupMemo") != 1) {
 				throw new BusinessException("번호판 조회 결과 저장에 실패했습니다.");
 			}
 			assignment = common.select(work, "selectCustomerNumplateAccess");
@@ -1460,6 +1463,40 @@ public class NumplateSelectionService {
 		String trimmedServiceId = serviceId.trim();
 		serviceAccessGuard.requireAccess(user, trimmedServiceId, ServiceAction.READ_DETAIL);
 		return common.selectList(Map.of("SERVICE_ID", trimmedServiceId), "selectNumplateActionHistory");
+	}
+
+	/** 고객에게 제시했던 번호를 중복과 표시 순서 그대로 현재 사용상태와 함께 반환한다. */
+	@Transactional(readOnly = true)
+	public List<Map<String, Object>> getNumplateDisplayHistory(String serviceId, UserDto user) {
+		if (user == null || serviceId == null || serviceId.isBlank()) {
+			throw new BusinessException("표시내역 조회 대상이 없습니다.", 400);
+		}
+		String trimmedServiceId = serviceId.trim();
+		serviceAccessGuard.requireAccess(user, trimmedServiceId, ServiceAction.READ_DETAIL);
+		String saved = common.select(Map.of("SERVICE_ID", trimmedServiceId), "selectNumplateDisplayList");
+		if (saved == null || saved.isBlank()) return List.of();
+		List<String> carNos = Arrays.stream(saved.split(","))
+				.map(String::trim).filter(no -> !no.isEmpty()).toList();
+		if (carNos.isEmpty()) return List.of();
+
+		List<Map<String, Object>> statuses = common.selectList(
+				Map.of("NUM_LIST", carNos), "selectNumplateDisplayStatuses");
+		Map<String, Map<String, Object>> byCarNo = new HashMap<>();
+		for (Map<String, Object> row : statuses) {
+			String carNo = Objects.toString(row.get("CAR_NO"), "");
+			if (byCarNo.putIfAbsent(carNo, row) != null) {
+				// 같은 번호의 재고가 여러 건이면 임의의 처리상태를 선택하지 않는다.
+				byCarNo.put(carNo, Map.of("USE_NM", "상태 확인 필요"));
+			}
+		}
+		List<Map<String, Object>> result = new ArrayList<>();
+		for (String carNo : carNos) {
+			Map<String, Object> row = byCarNo.get(carNo);
+			result.add(Map.of("CAR_NO", carNo,
+					"USE_YN", row == null ? "" : Objects.toString(row.get("USE_YN"), ""),
+					"USE_NM", row == null ? "번호 정보 없음" : Objects.toString(row.get("USE_NM"), "상태코드 미등록")));
+		}
+		return result;
 	}
 
 	public java.nio.file.Path getNumplateErrorReportImage(String serviceId, UserDto user) {

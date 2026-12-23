@@ -503,6 +503,15 @@ public class NewcarController {
 				"list", numplateService.getNumplateActionHistory(serviceId, user)));
 	}
 
+	/** 고객에게 표시했던 번호 목록과 번호별 현재 사용상태를 조회한다. */
+	@GetMapping("/numplate-selection/display-history")
+	public ResponseEntity<Map<String, Object>> getNumplateDisplayHistory(
+			@RequestParam("serviceId") String serviceId, HttpSession session) {
+		UserDto user = AuthUtil.getLoginUser(session);
+		return ResponseEntity.ok(ApiResponse.withKey(
+				"list", numplateService.getNumplateDisplayHistory(serviceId, user)));
+	}
+
 	/** 접수건의 번호판 선택 오류제출 캡쳐 이미지를 조회한다. */
 	@GetMapping("/numplate-selection/report-image")
 	public ResponseEntity<Resource> getNumplateErrorReportImage(

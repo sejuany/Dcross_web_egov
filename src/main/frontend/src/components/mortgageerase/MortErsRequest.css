@@ -1,0 +1,187 @@
+/* 신규등록의 입력란 크기, 테두리, 정렬과 동일하게 표시한다. */
+.mort-request-form .mort-form-grid input:not([type="checkbox"]),
+.mort-request-form .mort-form-grid select,
+.mort-request-form .erp-input {
+    height: 28px;
+    min-width: 0;
+    width: calc(100% - 2px);
+    box-sizing: border-box;
+    margin: 1px;
+    padding: 0 4px;
+    border: 1px solid #a3a3a3;
+    border-radius: 2px;
+    background-color: #fbfcfd;
+    color: #333;
+    font-family: inherit;
+    font-size: 14px;
+    text-align: center;
+}
+
+.mort-request-form .mort-form-grid .inline input {
+    flex: 1;
+    width: 0;
+}
+
+.mort-request-form .mort-form-grid .inline select {
+    flex: 0 0 90px;
+    width: 90px;
+}
+
+.mort-request-form .mort-form-grid label {
+    min-height: 30px;
+    background-color: #fff;
+    color: #44546a;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    border-color: #c8d2df;
+}
+
+.mort-request-form .mort-form-grid input:not([type="checkbox"]):focus,
+.mort-request-form .mort-form-grid select:focus {
+    outline: 1px solid #4dabf7;
+    border-color: #4dabf7;
+}
+
+.mort-request-form .mort-form-grid input::placeholder {
+    color: #868e96;
+    -webkit-text-fill-color: #868e96;
+    opacity: 1;
+}
+
+.mort-request-form .mort-form-grid input.ce-amount-input {
+    text-align: right;
+}
+
+/* 신규등록 신청 화면과 동일한 필수 입력 색상. */
+.mort-request-form .mort-form-grid .ce-required-input:not(:disabled):not([readonly]) {
+    background-color: #fff3cd !important;
+    border: 1px solid #ff8607 !important;
+}
+
+.mort-request-form .ce-required-mark {
+    color: #dc3545;
+}
+
+.mort-request-form .mort-form-grid input:disabled,
+.mort-request-form .mort-form-grid input[readonly],
+.mort-request-form .mort-form-grid select:disabled {
+    background-color: #f8fafc !important;
+    border: 1px solid #d5dee8 !important;
+    color: #495057 !important;
+    opacity: 1;
+    -webkit-text-fill-color: #495057;
+}
+
+.mort-request-form .mort-form-grid input.ce-required-input[inputmode="numeric"] {
+    text-align: right;
+}
+
+.mort-request-form .mort-form-grid label.ce-bond-field {
+    grid-template-columns: 150px minmax(0, 1fr);
+}
+
+.mort-request-form .ce-bond-field > span {
+    white-space: nowrap;
+}
+
+.mort-request-form {
+    font-family: 'Malgun Gothic', 'Dotum', sans-serif;
+    color: #333;
+}
+
+.mort-request-form .mort-form-grid {
+    border: 0;
+}
+
+.mort-request-form .mort-form-grid input:not([type="checkbox"]),
+.mort-request-form .mort-form-grid select {
+    font-weight: 400;
+}
+
+.mort-request-form .mort-form-grid .ce-amount-control {
+    align-items: center;
+    height: 100%;
+}
+
+.mort-request-form .ce-amount-unit {
+    margin: 0 5px;
+    white-space: nowrap;
+    font-weight: 400;
+}
+
+@media (max-width: 1980px) {
+    .mort-request-form .mort-form-grid label {
+        letter-spacing: -0.3px;
+    }
+}
+
+/* 신규등록처럼 라벨을 행 경계에 붙이고 입력 영역과 구분한다. */
+.mort-request-form .mort-form-grid > label > .ce-field-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    height: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0 2px;
+    border: 0;
+    border-right: 1px solid #c8d2df;
+    border-radius: 0;
+    background-color: #e9eff4;
+    color: #44546a;
+}
+
+/* 신규등록과 같은 공통 정보 구역 제목 바. */
+.mort-request-form .ce-request-section {
+    margin: 0 0 3px;
+    padding: 0;
+    border: 1px solid #ced4da;
+    background-color: #fff;
+}
+
+.mort-request-form .ce-request-section > .erp-section-title {
+    background-color: #dbe4f1 !important;
+    border-bottom: 2px solid #a3b8d7 !important;
+    padding: 4px 8px;
+    font-size: 13px;
+    font-weight: bold;
+    color: #333;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.mort-request-form .ce-request-section > .erp-grid {
+    background-color: #fff;
+}
+
+/* 신청 화면 내부의 보조 버튼은 신규등록의 공통 ERP 버튼을 사용한다.
+   기존 자동차 말소 스타일의 테두리·배경·투명도 재정의만 보정한다. */
+.mort-request-form .mort-form-grid .inline button.btn-erp,
+.mort-request-form .receipt-button-row button.btn-erp {
+    height: 24px;
+    min-width: 52px;
+    border: 1px solid #aebfd3;
+    border-radius: 3px;
+    background: linear-gradient(to bottom, #ffffff, #eef4fb);
+    color: #24496f;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.mort-request-form .receipt-button-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+.mort-request-form .mort-form-grid .inline button.btn-erp:disabled,
+.mort-request-form .receipt-button-row button.btn-erp:disabled {
+    opacity: 1;
+    cursor: not-allowed;
+    transform: none;
+}

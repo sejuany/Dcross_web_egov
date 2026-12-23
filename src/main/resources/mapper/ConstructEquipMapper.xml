@@ -46,24 +46,94 @@
     <!-- 건설기계말소 목록 조회 -->
     <select id="getCeMortErsList" parameterType="com.dacos.constructequip.dto.ConstructEquipSearchRequest"
             resultType="java.util.Map">
-        SELECT
-            TS.SERVICE_ID,
-            TS.WORK_CD,
-            TS.CAR_NO,
-            TS.COMPANY_ID,
-            TC.COMPANY_NM,
-            TO_CHAR(TS.REQUEST_DT, 'MM.DD HH24:MI') AS REQUEST_DT,
-            TS.PROC_ST
-        FROM
-            TR_SERVICE  TS,
-            TM_COMPANY  TC
-        WHERE
-            TS.COMPANY_ID = TC.COMPANY_ID
-            AND TS.WORK_CD LIKE 'CERS%'
-            AND TS.REQUEST_DT BETWEEN
-                TO_DATE(#{START_DT} || '00:00:00', 'YYYYMMDDHH24:MI:SS')
-                AND TO_DATE(#{END_DT} || '23:59:59', 'YYYYMMDDHH24:MI:SS')
-        ORDER BY TS.REQUEST_DT DESC
+        SELECT TS.SERVICE_ID, TS.WORK_CD, TS.CAR_NO, TS.COMPANY_ID,
+               TS.BRANCH_ID, TS.SANGSA_ID, TS.GOVT_ID,
+               TC.COMPANY_NM, TC.COMPANY_NO, TM.MORT_NM, TM.PAY_NM,
+               DECODE(TS.GOVT_ID, 'HAMYA', '함양', 'CHANG', '창원',
+                      'HAMAN', '함안', 'DAEGU', '대구', TS.GOVT_ID) AS GOVT_ID2,
+               TS.MEMBER_ID, TMD.MEMBER_NM,
+               TO_CHAR(TS.REQUEST_DT, 'YYYYMMDD') AS REQUEST_DT,
+               TO_CHAR(TS.REQUEST_DT, 'YYYY-MM-DD HH24:MI:SS') AS REQUEST_DT2,
+               TO_CHAR(TS.PROC_DT, 'YYYYMMDD') AS PROC_DT,
+               TS.PROC_ST, TS.JUDGE_ST,
+               TM.PAY_ST, TM.BOND_AMT, TM.TOTAL_AMT, TM.VBANK_NO,
+               TM.DSIGN_GB, TM.DSIGN_ST, TM.IDEN_ST, TM.IDEN_DT, TM.PAY_TP,
+               TS.EMER_YN, TS.AUTO_YN, TS.IMPO_YN,
+               TO_CHAR(TS.JUDGE_DT, 'YYYYMMDD') AS JUDGE_DT,
+               TCI.CARID_NO, TCI.EULBU_NO,
+               TO_CHAR(TCI.MORTREG_DT, 'YYYYMMDD') AS MORTREG_DT
+          FROM TR_SERVICE TS
+          JOIN TR_MORTGAGE TM ON TM.SERVICE_ID = TS.SERVICE_ID
+          JOIN TM_COMPANY TC ON TC.COMPANY_ID = TS.COMPANY_ID
+          LEFT JOIN TM_MEMBER_DT TMD
+            ON TMD.MEMBER_ID = TS.MEMBER_ID
+           AND TMD.COMPANY_ID = TS.COMPANY_ID
+          JOIN TR_CARINFO TCI ON TCI.SERVICE_ID = TS.SERVICE_ID
+         WHERE TS.WORK_CD = '041'
+           AND TS.REQUEST_DT BETWEEN
+               TO_DATE(#{START_DT} || '00:00:00', 'YYYYMMDDHH24:MI:SS')
+               AND TO_DATE(#{END_DT} || '23:59:59', 'YYYYMMDDHH24:MI:SS')
+        <if test="COMPANY_ID != null and COMPANY_ID != ''">
+            AND TS.COMPANY_ID = #{COMPANY_ID}
+        </if>
+        <if test="COMPANY_IDS != null and COMPANY_IDS.size() &gt; 0">
+            AND TS.COMPANY_ID IN
+            <foreach collection="COMPANY_IDS" item="companyId" open="(" separator="," close=")">
+                #{companyId}
+            </foreach>
+        </if>
+        <if test="BRANCH_ID != null and BRANCH_ID != ''">
+            AND TS.BRANCH_ID = #{BRANCH_ID}
+        </if>
+        <if test="SANGSA_ID != null and SANGSA_ID != ''">
+            AND TS.SANGSA_ID = #{SANGSA_ID}
+        </if>
+        <if test="MEMBER_ID != null and MEMBER_ID != ''">
+            AND TS.MEMBER_ID = #{MEMBER_ID}
+        </if>
+        <choose>
+            <when test="PROC_ST != null and PROC_ST != ''">
+                AND TS.PROC_ST = #{PROC_ST}
+            </when>
+            <when test="SANGSA_ID != null and SANGSA_ID != ''">
+                AND TS.PROC_ST != 'DEL'
+            </when>
+            <otherwise>
+                AND TS.PROC_ST NOT IN ('DEL', 'C_SAV')
+            </otherwise>
+        </choose>
+        <if test="JUDGE_ST != null and JUDGE_ST != ''">
+            <choose>
+                <when test='"ALL".equals(JUDGE_ST)'>AND TS.JUDGE_ST IS NOT NULL</when>
+                <otherwise>AND TS.JUDGE_ST = #{JUDGE_ST}</otherwise>
+            </choose>
+        </if>
+        <if test="CAR_NO != null and CAR_NO != ''">
+            AND TS.CAR_NO LIKE '%' || #{CAR_NO} || '%'
+        </if>
+        <if test="PAY_NM != null and PAY_NM != ''">
+            AND TM.PAY_NM LIKE '%' || #{PAY_NM} || '%'
+        </if>
+        <if test="PAY_ST != null and PAY_ST != ''">
+            AND TM.PAY_ST = #{PAY_ST}
+        </if>
+        <if test="GOVT_ID != null and GOVT_ID != ''">
+            AND TS.GOVT_ID = #{GOVT_ID}
+        </if>
+        <if test="AUTO_YN != null and AUTO_YN != ''">
+            AND TS.AUTO_YN = #{AUTO_YN}
+        </if>
+        <if test="READ_YN != null and READ_YN != ''">
+            AND TS.READ_YN IS NULL
+        </if>
+        <if test="IMPO_YN != null and IMPO_YN != ''">
+            AND TS.IMPO_YN = #{IMPO_YN}
+        </if>
+        ORDER BY TS.REQUEST_DT
+        <choose>
+            <when test='"ASC".equals(ORDERBY)'>ASC</when>
+            <otherwise>DESC</otherwise>
+        </choose>
     </select>
 
     <!-- 건기다건말소 목록 조회 -->
@@ -87,6 +157,210 @@
                 TO_DATE(#{START_DT} || '00:00:00', 'YYYYMMDDHH24:MI:SS')
                 AND TO_DATE(#{END_DT} || '23:59:59', 'YYYYMMDDHH24:MI:SS')
         ORDER BY TS.REQUEST_DT DESC
+    </select>
+
+    <!-- CeMortErsRequestV21: 건설기계 말소등록 상세 -->
+    <select id="getCeMortErsService" parameterType="string" resultType="java.util.Map">
+        SELECT TS.SERVICE_ID, TS.WORK_CD, TS.COMPANY_ID, TS.ASSOCIATION_ID,
+               TS.GOVT_ID, TS.BRANCH_ID, TS.SANGSA_ID, TS.MEMBER_ID,
+               (SELECT MAX(MD.MEMBER_NM)
+                  FROM TM_MEMBER_DT MD
+                 WHERE MD.MEMBER_ID = TS.MEMBER_ID) MEMBER_NM,
+               TS.CAR_NO, TO_CHAR(TS.REQUEST_DT, 'YYYYMMDD') REQUEST_DT,
+               TO_CHAR(TS.PROC_DT, 'YYYYMMDD') PROC_DT,
+               TO_CHAR(TS.JUDGE_DT, 'YYYYMMDD') JUDGE_DT,
+               TS.PROC_ST, TS.JUDGE_ST, TS.RETURN_TX, TS.LINK_ID,
+               TS.IMPO_YN, TS.READ_YN, TS.AUTO_YN
+          FROM TR_SERVICE TS
+         WHERE TS.SERVICE_ID = #{serviceId}
+           AND TS.WORK_CD = '041'
+    </select>
+
+    <select id="getCeMortErsMortgage" parameterType="string" resultType="java.util.Map">
+        SELECT SERVICE_ID, WORK_CD, CAR_NO, WONBU_ST, COMPANY_ID, MORT_NM,
+               REG_GB, PKG_COMMON.FN_DECRYPT(REG_NO) REG_NO, BIZ_NO, BOND_AMT,
+               PAY_NM, PKG_COMMON.FN_DECRYPT(PAY_HP_NO) PAY_HP_NO,
+               PAY_GB, PAY_ME, PAY_ST,
+               TO_CHAR(PAY_DT, 'YYYY/MM/DD HH24:MI:SS') PAY_DT,
+               VBANK_CD, VBANK_NO, T_VBANK_GB, T_VBANK_ID,
+               TOTAL_AMT, PAY_TP
+          FROM TR_MORTGAGE
+         WHERE SERVICE_ID = #{serviceId}
+           AND WORK_CD = '041'
+    </select>
+
+    <select id="getCeMortErsCarInfo" parameterType="string" resultType="java.util.Map">
+        SELECT SERVICE_ID, WORK_CD, EULBU_NO, CARID_NO, CAR_NM, CAR_KD,
+               CAR_US, CAR_YY, CARREG_DT,
+               MORT_CT, DIST_CT, MORT_NM,
+               TO_CHAR(MORTREG_DT, 'YYYYMMDD') MORTREG_DT
+          FROM TR_CARINFO
+         WHERE SERVICE_ID = #{serviceId}
+           AND WORK_CD = '041'
+           AND ROWNUM = 1
+    </select>
+
+    <select id="getCeMortErsPayments" parameterType="string" resultType="java.util.Map">
+        SELECT SERVICE_ID, PAY_KD, PAY_AMT, PAY_OP, PAY_ST,
+               VBANK_CD, VBANK_NO,
+               TO_CHAR(PAY_DT, 'YYYY/MM/DD HH24:MI:SS') PAY_DT,
+               T_VBANK_GB, T_VBANK_ID
+          FROM TR_PAYMENT
+         WHERE SERVICE_ID = #{serviceId}
+         ORDER BY DECODE(PAY_KD, 'FEE', 1, 'REGIS', 2, 'STAMP', 3, 9)
+    </select>
+
+    <select id="getCeMortErsSmsInfo" resultType="java.util.Map">
+        SELECT SEND_TIME
+          FROM (SELECT TO_CHAR(MR.SEND_TIME, 'MM/DD HH24:MI') SEND_TIME
+                  FROM MSG_RESULT MR
+                  JOIN (SELECT CAR_NO, VBANK_NO
+                          FROM TR_MORTGAGE
+                         WHERE SERVICE_ID = #{serviceId}) MO
+                    ON MR.TEXT LIKE '%' || MO.CAR_NO || '%'
+                   AND MR.TEXT LIKE '%' || MO.VBANK_NO || '%'
+                   AND REPLACE(MR.DSTADDR, '-', '') = #{dstaddr}
+                 ORDER BY MR.SEND_TIME DESC)
+         WHERE ROWNUM = 1
+    </select>
+
+    <select id="getCeMortErsDuplicates" parameterType="map" resultType="java.util.Map">
+        SELECT SV.SERVICE_ID, CI.EULBU_NO
+          FROM TR_SERVICE SV
+          JOIN TR_CARINFO CI ON SV.SERVICE_ID = CI.SERVICE_ID
+         WHERE SV.WORK_CD = '041'
+           AND SV.PROC_ST IN ('END', 'REQ', 'W_REQ', 'J_ING', 'J_END', 'J_REQ',
+                              'P_REQ', 'B_REQ', 'P_END', 'S_END', 'S_REQ')
+           AND SV.CAR_NO = #{CAR_NO}
+           AND CI.EULBU_NO = #{EULBU_NO}
+           AND SV.COMPANY_ID = #{COMPANY_ID}
+           AND SV.REQUEST_DT BETWEEN TRUNC(SYSDATE - 6) AND SYSDATE
+           <if test="SERVICE_ID != null and SERVICE_ID != ''">
+               AND SV.SERVICE_ID != #{SERVICE_ID}
+           </if>
+    </select>
+
+    <select id="nextCeMortErsSequence" resultType="string">
+        SELECT LPAD(SEQ_SERVICE_ID.NEXTVAL, 5, '0') FROM DUAL
+    </select>
+
+    <insert id="insertCeMortErsService" parameterType="map">
+        INSERT INTO TR_SERVICE (
+            SERVICE_ID, WORK_CD, COMPANY_ID, ASSOCIATION_ID, GOVT_ID,
+            MEMBER_ID, CAR_NO, REQUEST_DT, PROC_ST, BRANCH_ID, SANGSA_ID,
+            JUDGE_ST, RETURN_TX, INS_USER, AUTO_YN, LINK_ID)
+        VALUES (
+            #{SERVICE_ID}, '041', #{COMPANY_ID}, #{ASSOCIATION_ID}, #{GOVT_ID},
+            #{MEMBER_ID}, #{CAR_NO}, SYSDATE, #{PROC_ST}, #{BRANCH_ID}, #{SANGSA_ID},
+            #{JUDGE_ST}, #{RETURN_TX}, #{MEMBER_ID}, 'N', #{LINK_ID})
+    </insert>
+
+    <insert id="insertCeMortErsMortgage" parameterType="map">
+        INSERT INTO TR_MORTGAGE (
+            SERVICE_ID, WORK_CD, CAR_NO, WONBU_ST, COMPANY_ID, MORT_NM,
+            REG_GB, REG_NO, BIZ_NO, BOND_AMT, PAY_NM, PAY_HP_NO,
+            PAY_ME, PAY_ST, PAY_DT, PAY_GB, VBANK_CD, VBANK_NO,
+            T_VBANK_GB, T_VBANK_ID, TOTAL_AMT, INS_USER, PAY_TP)
+        VALUES (
+            #{SERVICE_ID}, '041', #{CAR_NO}, #{WONBU_ST}, #{COMPANY_ID}, #{MORT_NM},
+            #{REG_GB}, PKG_COMMON.FN_ENCRYPT(#{REG_NO}), #{BIZ_NO}, NVL(#{BOND_AMT}, 0),
+            #{PAY_NM}, PKG_COMMON.FN_ENCRYPT(#{PAY_HP_NO}), #{PAY_ME}, #{PAY_ST},
+            TO_DATE(#{PAY_DT}, 'YYYY/MM/DD HH24:MI:SS'), #{PAY_GB}, #{VBANK_CD}, #{VBANK_NO},
+            #{T_VBANK_GB}, #{T_VBANK_ID}, NVL(#{TOTAL_AMT}, 0), #{MEMBER_ID}, #{PAY_TP})
+    </insert>
+
+    <insert id="insertCeMortErsCarInfo" parameterType="map">
+        INSERT INTO TR_CARINFO (
+            SERVICE_ID, WORK_CD, EULBU_NO, CARID_NO, CAR_NM, CAR_KD,
+            CAR_US, CAR_YY, CARREG_DT, MORT_CT, DIST_CT, MORT_NM,
+            MORTREG_DT, PRE_CAR_NO, INS_USER)
+        VALUES (
+            #{SERVICE_ID}, '041', #{EULBU_NO}, #{CARID_NO}, #{CAR_NM}, #{CAR_KD},
+            #{CAR_US}, #{CAR_YY}, #{CARREG_DT},
+            #{MORT_CT}, #{DIST_CT}, #{MORT_NM},
+            TO_DATE(NULLIF(REGEXP_REPLACE(#{MORTREG_DT}, '[^0-9]', ''), ''), 'YYYYMMDD'),
+            NULL, #{MEMBER_ID})
+    </insert>
+
+    <insert id="insertCeMortErsPayment" parameterType="map">
+        INSERT INTO TR_PAYMENT (
+            SERVICE_ID, PAY_KD, PAY_AMT, PAY_OP, PAY_ST, VBANK_CD, VBANK_NO,
+            PAY_DT, T_VBANK_GB, T_VBANK_ID, INS_USER, PRE_PAY_AMT)
+        VALUES (
+            #{SERVICE_ID}, #{PAY_KD}, NVL(#{PAY_AMT}, 0), #{PAY_OP}, #{PAY_ST},
+            #{VBANK_CD}, #{VBANK_NO}, TO_DATE(#{PAY_DT}, 'YYYY/MM/DD HH24:MI:SS'),
+            #{T_VBANK_GB}, #{T_VBANK_ID}, #{MEMBER_ID}, NVL(#{PAY_AMT}, 0))
+    </insert>
+
+    <update id="updateCeMortErsService" parameterType="map">
+        UPDATE TR_SERVICE
+        <set>
+            <if test="CAR_NO != null">CAR_NO = #{CAR_NO},</if>
+            <if test="REQUEST_DT != null and REQUEST_DT != ''">REQUEST_DT = SYSDATE,</if>
+            <if test='"S_END".equals(JUDGE_ST)'>JUDGE_DT = SYSDATE,</if>
+            <if test='"END".equals(PROC_ST)'>PROC_DT = SYSDATE,</if>
+            <if test="PROC_ST != null and PROC_ST != ''">PROC_ST = #{PROC_ST},</if>
+            <if test="JUDGE_ST != null">JUDGE_ST = #{JUDGE_ST},</if>
+            <if test="RETURN_TX != null">RETURN_TX = #{RETURN_TX},</if>
+            <if test="IMPO_YN != null">IMPO_YN = #{IMPO_YN},</if>
+            UPD_USER = #{MEMBER_ID},
+            UPD_DATE = SYSDATE
+        </set>
+        WHERE SERVICE_ID = #{SERVICE_ID}
+          AND WORK_CD = '041'
+    </update>
+
+    <update id="updateCeMortErsMortgage" parameterType="map">
+        UPDATE TR_MORTGAGE
+           SET CAR_NO = #{CAR_NO}, WONBU_ST = #{WONBU_ST}, COMPANY_ID = #{COMPANY_ID},
+               MORT_NM = #{MORT_NM}, REG_GB = #{REG_GB},
+               REG_NO = PKG_COMMON.FN_ENCRYPT(#{REG_NO}), BIZ_NO = #{BIZ_NO},
+               BOND_AMT = NVL(#{BOND_AMT}, 0), PAY_NM = #{PAY_NM},
+               PAY_HP_NO = PKG_COMMON.FN_ENCRYPT(#{PAY_HP_NO}), PAY_GB = #{PAY_GB},
+               PAY_ME = #{PAY_ME}, PAY_ST = #{PAY_ST}, VBANK_CD = #{VBANK_CD},
+               VBANK_NO = #{VBANK_NO}, TOTAL_AMT = NVL(#{TOTAL_AMT}, 0),
+               PAY_TP = #{PAY_TP}, UPD_USER = #{MEMBER_ID}, UPD_DATE = SYSDATE
+         WHERE SERVICE_ID = #{SERVICE_ID}
+           AND WORK_CD = '041'
+    </update>
+
+    <update id="updateCeMortErsCarInfo" parameterType="map">
+        UPDATE TR_CARINFO
+           SET EULBU_NO = #{EULBU_NO}, CARID_NO = #{CARID_NO}, CAR_NM = #{CAR_NM},
+               CAR_KD = #{CAR_KD}, CAR_US = #{CAR_US}, CAR_YY = #{CAR_YY},
+               CARREG_DT = #{CARREG_DT},
+               MORT_CT = #{MORT_CT}, DIST_CT = #{DIST_CT}, MORT_NM = #{MORT_NM},
+               MORTREG_DT = TO_DATE(NULLIF(REGEXP_REPLACE(#{MORTREG_DT}, '[^0-9]', ''), ''), 'YYYYMMDD'),
+               UPD_USER = #{MEMBER_ID}, UPD_DATE = SYSDATE
+         WHERE SERVICE_ID = #{SERVICE_ID}
+           AND WORK_CD = '041'
+    </update>
+
+    <update id="updateCeMortErsSmsInfo" parameterType="map">
+        UPDATE TR_MORTGAGE
+           SET PAY_HP_NO = PKG_COMMON.FN_ENCRYPT(#{PAY_HP_NO}),
+               UPD_USER = #{MEMBER_ID}, UPD_DATE = SYSDATE
+         WHERE SERVICE_ID = #{SERVICE_ID}
+           AND WORK_CD = '041'
+    </update>
+
+    <update id="updateCeMortErsReimpose" parameterType="map">
+        UPDATE TR_SERVICE
+           SET UPD_USER = #{MEMBER_ID},
+               IMPO_YN = #{IMPO_YN},
+               UPD_DATE = SYSDATE
+         WHERE SERVICE_ID = #{SERVICE_ID}
+           AND WORK_CD = '041'
+    </update>
+
+    <delete id="deleteCeMortErsPayments" parameterType="string">
+        DELETE FROM TR_PAYMENT WHERE SERVICE_ID = #{serviceId}
+    </delete>
+
+    <select id="processCeMortErsVBank" statementType="CALLABLE" parameterType="map">
+        { call Pkg_VbankNo.sp_Insert_WCMS_GW_TR(
+            #{pInput, mode=IN, jdbcType=VARCHAR},
+            #{pReturn, mode=OUT, jdbcType=VARCHAR}) }
     </select>
 
 </mapper>

@@ -870,12 +870,17 @@
 	       </foreach>
 	</update>
 
-	<!-- 고객 화면 표시 순서를 탈부착 행에 저장한다. -->
+	<!-- 조회한 번호 목록은 최신 표시 순서와 별도로 NUMPLATE_SELECT_LIST에 중복 포함 누적한다. -->
 	<update id="updateCustomerNumplateCandidates" parameterType="map">
 	    UPDATE TR_CARNO_DETACH
-	       SET CONFIRM_NO = #{CONFIRM_NO}
+	       SET CONFIRM_NO = #{CONFIRM_NO},
+	           NUMPLATE_SELECT_LIST = NUMPLATE_SELECT_LIST
+	               || CASE WHEN NUMPLATE_SELECT_LIST IS NOT NULL THEN ',' END || #{CONFIRM_NO}
 	     WHERE SERVICE_ID = #{SERVICE_ID}
 	       AND NUMPLATE_MSG_TOKEN = #{TOKEN}
+	       AND NVL(LENGTHB(NUMPLATE_SELECT_LIST), 0)
+	           + CASE WHEN NUMPLATE_SELECT_LIST IS NOT NULL THEN 1 ELSE 0 END
+	           + LENGTHB(#{CONFIRM_NO}) <![CDATA[<=]]> 500
 	</update>
 
 	<!-- 기존 메모를 보존하고 고객이 실제 조회한 시각과 무작위 번호 목록을 추가한다. -->
@@ -1818,6 +1823,22 @@
           ) H
          ORDER BY H.ACTION_ID
     </select>
+    <select id="selectNumplateDisplayList" parameterType="map" resultType="string">
+        SELECT NUMPLATE_SELECT_LIST
+          FROM TR_CARNO_DETACH
+         WHERE SERVICE_ID = #{SERVICE_ID}
+    </select>
+
+    <select id="selectNumplateDisplayStatuses" parameterType="map" resultType="map">
+        SELECT P.CAR_NO, P.USE_YN, NVL(C.CODE_NM, '상태코드 미등록') AS USE_NM
+          FROM TM_NUMPLATE_LIST P
+          LEFT JOIN TM_CODE C ON C.GROUP_ID = 'NPUSE' AND C.CODE_ID = P.USE_YN
+         WHERE P.CAR_NO IN
+         <foreach collection="NUM_LIST" item="carNo" open="(" separator="," close=")">
+             #{carNo}
+         </foreach>
+    </select>
+
     <select id="getManagerPlateMessageStatus" parameterType="map" resultType="map">
         SELECT DECODE(TC.NUM_SELECT_ST, 'REQ', '번호 선택 중', 'END', '배정 완료',
                       'CAN', '요청 취소', 'FAIL', '재시도 중', 'N_END', '배정 완료',
