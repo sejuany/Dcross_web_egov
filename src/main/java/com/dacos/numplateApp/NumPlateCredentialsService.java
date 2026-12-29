@@ -177,6 +177,8 @@ public class NumPlateCredentialsService {
     private String findPhoneByHash(String phoneHash) {
         if (!phoneHash.matches("[a-f0-9]{64}")) return null;
         List<String> phones = mapper.findActiveManagers().stream()
+                // 정규화된 전화번호가 NULL인 행은 MyBatis 결과에서 null로 반환될 수 있다.
+                .filter(Objects::nonNull)
                 .map(row -> Objects.toString(row.get("TEL_NO"), ""))
                 .filter(phone -> phone.matches("[0-9]{8,11}") && hash(phone).equals(phoneHash))
                 .limit(2).toList();

@@ -1095,7 +1095,7 @@
         SELECT CASE WHEN EXISTS (
             SELECT 1 FROM TM_CARNO_COMPANY
              WHERE REPLACE(PHONE_NO, '-', '') = REPLACE(#{TEL_NO}, '-', '')
-               AND COMPANY_ID LIKE 'DL%'
+               AND COMPANY_ID LIKE 'W%'
         ) THEN 'Y' ELSE 'N' END
         FROM DUAL
     </select>
@@ -1179,7 +1179,7 @@
                             THEN 1
                             ELSE 0
                          END)
-           AND TS.PROC_ST != 'T_CAN'
+           AND TS.PROC_ST NOT IN ('T_CAN', 'DEL')
            AND ((TS.COMPANY_ID = 'CB407' AND TS.PROC_ST IN ('S_REQ', 'N_DLV'))
                        OR (TS.COMPANY_ID <![CDATA[<>]]> 'CB407'))
           <if test="TODAY!=null and !TODAY.equals('')">
@@ -1232,7 +1232,7 @@
            AND SUBSTR (PKG_COMMON.FN_DECRYPT (NM.TEL_NO), -8) = SUBSTR(REPLACE(PKG_COMMON.FN_DECRYPT(TC.INSTALL_TEL_NO),'-',''),-8)
            AND 1 = NVL2(TNI.IMAGE4, 0, CASE WHEN INSTR('|N_INS|N_DLV|N_REQ|S_REQ|S_END|J_REQ|J_ING|J_WTX|J_END|D_REQ|D_ING|D_END|D_DAC|D_MAN|D_PAY|D_PAM|D_CON|RET|END|', '|' ||PROC_ST|| '|') > 0 THEN 1 ELSE 0  END)
            AND 1 = NVL2(TNI.IMAGE4_PATH, 0, CASE WHEN INSTR('|N_INS|N_DLV|N_REQ|S_REQ|S_END|J_REQ|J_ING|J_WTX|J_END|D_REQ|D_ING|D_END|D_DAC|D_MAN|D_PAY|D_PAM|D_CON|RET|END|', '|' ||PROC_ST|| '|') > 0 THEN 1 ELSE 0  END)
-           AND TS.PROC_ST != 'T_CAN'
+           AND TS.PROC_ST NOT IN ('T_CAN', 'DEL')
            AND ((TS.COMPANY_ID = 'CB407' AND TS.PROC_ST IN ('S_REQ', 'N_DLV'))
                        OR (TS.COMPANY_ID <![CDATA[<>]]> 'CB407'))
           <if test="TODAY!=null and !TODAY.equals('')">
