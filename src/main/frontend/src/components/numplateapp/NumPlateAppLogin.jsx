@@ -12,6 +12,17 @@ const isMobileDevice = () => navigator.userAgentData?.mobile
   || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+const focusLoginError = (element) => element?.focus();
+
+const loginErrorMessage = (error, fallback) => {
+  if (axios.isAxiosError(error) && !error.response) {
+    return '서버에 연결할 수 없습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요.';
+  }
+  if (error.response?.data?.message) return error.response.data.message;
+  if (error.response?.status >= 500) return '서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
+  return fallback;
+};
+
 const fromBase64Url = (value) => {
   const base64 = value.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(value.length / 4) * 4, '=');
   return Uint8Array.from(window.atob(base64), (character) => character.charCodeAt(0));
@@ -110,7 +121,7 @@ export default function NumPlateAppLogin({ imageManagement = false }) {
       setMessage('');
       return;
     }
-    const value = target.name === 'phone' ? target.value.replace(/\D/g, '').slice(0, 11) : target.value;
+    const value = target.name === 'phone' ? target.value.replace(/\D/g, '') : target.value;
     setForm((current) => ({ ...current, [target.name]: value }));
     setMessage('');
   };
@@ -118,6 +129,10 @@ export default function NumPlateAppLogin({ imageManagement = false }) {
   const submit = async (event) => {
     event.preventDefault();
     if (guideOpen || busy) return;
+    if (!managementLogin && !/^\d{8,11}$/.test(form.phone)) {
+      setMessage('휴대폰 번호를 숫자 8~11자리로 입력해 주세요.');
+      return;
+    }
     setBusy(true);
     setMessage('');
     try {
@@ -139,7 +154,10 @@ export default function NumPlateAppLogin({ imageManagement = false }) {
       login(data.user, data.session);
       navigate(destination, { replace: true });
     } catch (error) {
-      setMessage(error.response?.data?.message || (managementLogin ? '아이디 또는 비밀번호를 확인해 주세요.' : '휴대폰 번호 또는 비밀번호를 확인해 주세요.'));
+      const account = managementLogin ? '아이디' : '휴대폰 번호';
+      setMessage(loginErrorMessage(error, error.response?.status === 401
+        ? `${account} 또는 비밀번호를 확인해 주세요.`
+        : '로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.'));
     } finally {
       setBusy(false);
     }
@@ -158,7 +176,7 @@ export default function NumPlateAppLogin({ imageManagement = false }) {
     } catch (error) {
       setMessage(error.name === 'NotAllowedError'
         ? '생체 로그인이 취소되었습니다.'
-        : (error.response?.data?.message || '생체 로그인에 실패했습니다. 비밀번호로 로그인해 주세요.'));
+        : loginErrorMessage(error, '생체 로그인에 실패했습니다. 비밀번호로 로그인해 주세요.'));
     } finally {
       setBusy(false);
     }
@@ -182,7 +200,7 @@ export default function NumPlateAppLogin({ imageManagement = false }) {
           <button type="button" aria-pressed={managementLogin} disabled={busy || guideOpen}
             onClick={() => navigate(ATTACH_IMAGE_LOGIN)}>탈부착 관리</button>
         </div>}
-        <p className="numplate-login-guide">{managementLogin ? '기존 계정으로 로그인하면 탈부착 관리 권한을 확인합니다.' : '등록된 담당자 휴대폰 번호로 로그인해 주세요.'}</p>
+        <p className="numplate-login-guide">{managementLogin ? '기존 계정으로 로그인하면 탈부착 관리 권한을 확인합니다.' : '등록된 휴대폰 번호로 로그인하세요.'}</p>
 
         <form onSubmit={submit} autoComplete={guideOpen ? 'off' : undefined}>
           <label>
@@ -194,8 +212,7 @@ export default function NumPlateAppLogin({ imageManagement = false }) {
               onChange={change}
               inputMode={managementLogin ? 'text' : 'numeric'}
               autoComplete={guideOpen ? 'off' : (managementLogin ? 'username' : 'tel')}
-              minLength={managementLogin ? 1 : 8}
-              maxLength={managementLogin ? 40 : 11}
+              maxLength={managementLogin ? 40 : undefined}
               placeholder={managementLogin ? '기존 계정 아이디' : '01012345678'}
               required
               disabled={busy || guideOpen}
@@ -212,14 +229,14 @@ export default function NumPlateAppLogin({ imageManagement = false }) {
                 onChange={(event) => { if (!guideOpen) setRememberMe(event.target.checked); }} disabled={busy || guideOpen} />
               <span>로그인 상태 유지</span>
             </label>
-            {!managementLogin && !isNumPlateUser(user) && <NumPlateLoginGuide disabled={busy} onGuideChange={setGuideOpen} />}
+            {!managementLogin && !isNumPlateUser(user) && <NumPlateLoginGuide autoOpen={!desktopLogin} disabled={busy} onGuideChange={setGuideOpen} />}
           </div>
+          {!guideOpen && message && <p className="numplate-login-message" role="alert" tabIndex={-1} ref={focusLoginError}>{message}</p>}
           <button className="numplate-primary-button" type="submit" disabled={busy || guideOpen}>{busy ? '로그인 중…' : '로그인'}</button>
           {!managementLogin && passkeySupported && <button className="numplate-passkey-button" type="button" onClick={biometricLogin} disabled={busy || guideOpen}>Face ID·지문으로 로그인</button>}
         </form>
 
-        {!managementLogin && !guideOpen && !busy && <p><Link to="/numplateapp/password-reset" className="numplate-push-link">비밀번호 처음 설정·재설정</Link></p>}
-        {!guideOpen && message && <p className="numplate-login-message" role="alert">{message}</p>}
+        {!managementLogin && !guideOpen && !busy && <Link to="/numplateapp/password-reset" className="numplate-push-link numplate-login-reset">비밀번호 처음 설정·재설정 방법</Link>}
       </section>
     </main>
   );

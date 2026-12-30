@@ -277,6 +277,13 @@ public class NewcarController {
         }
     }
 
+    @GetMapping("/production-certificate-options")
+    public ResponseEntity<Map<String, Object>> productionCertificateOptions(HttpSession session) {
+        validatePdfUploadCompany(AuthUtil.getLoginUser(session));
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(ApiResponse.withKey("data", Map.of("imageUploadEnabled", newcarPdfExtractService.isImageUploadEnabled())));
+    }
+
     @PostMapping("/pdf-extract")
     public ResponseEntity<Map<String, Object>> extractPdf(@RequestParam("file") MultipartFile file, HttpSession session) {
         try {
@@ -284,8 +291,10 @@ public class NewcarController {
             validatePdfUploadCompany(user);
             Map<String, Object> result = newcarPdfExtractService.extractProductionCertificate(file);
             return ResponseEntity.ok(ApiResponse.withKey("data", result));
+        } catch (BusinessException e) {
+            return ResponseEntity.ok(Map.of("success", false, "message", e.getMessage()));
         } catch (Exception e) {
-            logger.error("[NewcarController] PDF 제작증 추출 실패", e);
+            logger.warn("[NewcarController] PDF 제작증 추출 실패 type={}", e.getClass().getSimpleName());
             return ResponseEntity.ok(Map.of(
                     "success", false,
                     "message","처리 중 오류가 발생하였습니다"

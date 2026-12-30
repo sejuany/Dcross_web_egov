@@ -27,9 +27,8 @@ const NumberPlateModal = ({
 	// 선택 가능한 번호판 조회
 	const fetchList = async() => {
 		
-		let assignCd =
-			// 회원사 코드 + 지점코드
-		    `${dsUserInfo.COMPANY_ID}${dsUserInfo.BRANCH_ID}`;
+		// 한성의 배정코드는 서버에서 로그인 지점 설정을 읽어 적용한다.
+		const assignCd = isWb001 ? undefined : `${dsUserInfo.COMPANY_ID}${dsUserInfo.BRANCH_ID}`;
 			
 		console.log("assignCd : " + assignCd);
 		
@@ -49,7 +48,13 @@ const NumberPlateModal = ({
 			SEAL_YN: dsCarNoDetach.SEAL_YN
 		};
 		
-		const res = await axios.post('/api/newcar/numplateList', dsWhere);
+		let res;
+		try {
+			res = await axios.post('/api/newcar/numplateList', dsWhere);
+		} catch (error) {
+			gf.alert(error.response?.data?.message || '번호판을 조회하지 못했습니다.');
+			return;
+		}
 		
 		console.log(res.data);
 		console.log(typeof res.data);

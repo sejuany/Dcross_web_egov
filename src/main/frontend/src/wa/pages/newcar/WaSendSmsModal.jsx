@@ -108,12 +108,18 @@ const WaSendSmsModal = ({
 			}
 		
 			const url = `${window.location.origin}/customer/CustomerSign?t=${token}`;
-			// WA001의 기존 안내명은 유지하고 다른 회사는 회원사명을 사용한다.
+			// 한성은 화면설계서 17페이지의 커미션번호와 담당 SC 표기를 사용한다.
+			const isHansung = dsUserInfo.COMPANY_ID === 'WB001';
 			const companyName = dsUserInfo.COMPANY_ID === 'WA001' ? '폴스타코리아' : dsUserInfo.COMPANY_NM;
-			const sText = '안녕하세요. ' + companyName + ' 차량의 신규등록을 위해 추가 제출서류를 준비하셔서 아래의 URL로 접속하신 후 업로드 바랍니다. \r\n\r\n' +
+			const staffPhone = formatPhoneNumber(dsUserInfo.MPHONE_NO);
+			const sText = isHansung ? [
+				'안녕하세요. 벤츠(한성자동차) 차량의 신규등록을 위해 추가 제출서류를 준비하셔서 아래의 URL로 접속하신 후 업로드 바랍니다.',
+				'', `커미션번호 :${dsService.LINK_ID}`, `차대번호 : ${dsNewCar.CARID_NO}`, url,
+				'', '※ 업로드 완료 후 담당 SC에게 연락 바랍니다.', '', `담당 SC: ${staffPhone}`
+			].join('\r\n') : '안녕하세요. ' + companyName + ' 차량의 신규등록을 위해 추가 제출서류를 준비하셔서 아래의 URL로 접속하신 후 업로드 바랍니다. \r\n\r\n' +
 				'주문번호 ' + dsService.LINK_ID + '\r\n차대번호 : ' + dsNewCar.CARID_NO + '\r\n\r\n' +
 					'※ 업로드 완료 후 담당 스페셜리스트에게 연락 바랍니다.\n' +
-					'담당 스페셜리스트 : ' + formatPhoneNumber(dsUserInfo.MPHONE_NO) + '\r\n' +
+					'담당 스페셜리스트 : ' + staffPhone + '\r\n' +
 					url;
 			
 			// 1. 문자 발송

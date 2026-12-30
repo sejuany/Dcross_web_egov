@@ -64,7 +64,10 @@ export const calculateWEstimate = async (data, codes) => {
     if (bond?.BOND_RATE === undefined || bond?.BOND_RATE === null) throw new Error('공채 매입률을 찾을 수 없습니다.');
     Object.assign(newCar, { BOND_RATE: bond.BOND_RATE, BOND_AREA: bond.AREA, BOND_GB: bond.BOND_GB,
         BOND_FULL_EXEMPT_YN: bond.FULL_EXEMPT_YN || 'N', BOND_SEARCH_CAR_GB: criteria.carGb, BOND_SEARCH_BASE_VALUE: criteria.baseValue });
-    const result = calculateNewcarEstimate({ dsNewCar: newCar, dsPaymentList: data.dsPaymentList, dsWorkCp: data.dsWorkCp, codes });
+    const result = calculateNewcarEstimate({
+        dsNewCar: newCar, dsService: data.dsService, dsBranchList: data.dsBranchList,
+        dsPaymentList: data.dsPaymentList, dsWorkCp: data.dsWorkCp, codes
+    });
     if (result.missingRequirements.length) throw new Error(`계산 기준정보를 확인해 주세요: ${result.missingRequirements.map(value =>
         ({ 'TM_TAX rates': '유효 세율', 'bond purchase rate': '공채 매입률', 'TUSE/SBOND discount rate': '공채 할인율' }[value] || value.replace(/\([^)]*\)/g, ''))).join(', ')}`);
     const updatedPaymentList = applyWB002Charges(newCar, result.updatedPaymentList, data.dsWorkCp);

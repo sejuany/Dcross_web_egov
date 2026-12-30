@@ -173,7 +173,9 @@ public class NewcarService {
         applyListAccessScope(request, user);
         request.setMEMBER_GB(user.getMEMBER_GB());
         request.setMEMBER_ID(user.getLOGIN_ID());
-        List<Map<String, Object>> rows = newcarMapper.getNewCarList(request);
+        List<Map<String, Object>> rows = "WB001".equals(user.getCOMPANY_ID())
+                ? newcarMapper.getWb001NewCarList(request)
+                : newcarMapper.getNewCarList(request);
         // 기업별 그리드는 같은 응답을 사용하며 첨부 완료 여부도 기존 목록 정책으로 계산한다.
         rows.forEach(this::applyListAttachStatus);
         return rows;
@@ -1402,6 +1404,7 @@ public class NewcarService {
 			String linkId = Objects.toString(row.get("LINK_ID"), "").trim();
 			String carIdNo = Objects.toString(row.get("CARID_NO"), "").trim().toUpperCase(Locale.ROOT);
 			Long buyAmt = parseSupplyAmountValue(row.get("BUY_AMT_TEXT"));
+			Object branchId = null;
 			List<String> errors = new ArrayList<>();
 
 			boolean validLinkId = linkId.length() == 8;if (!validLinkId) errors.add("주문번호가 없습니다.");
@@ -1417,7 +1420,7 @@ public class NewcarService {
 					errors.add(e.getMessage());
 				}
 				try {
-					resolveSupplyAmountSpecialist(row.get("SPACE_GB"), row.get("SPACE_NM"), user, dlvMap);
+					branchId = resolveSupplyAmountSpecialist(row.get("SPACE_GB"), row.get("SPACE_NM"), user, dlvMap).get("BRANCH_ID");
 				} catch (BusinessException e) {
 					errors.add(e.getMessage());
 				}
@@ -1494,6 +1497,9 @@ public class NewcarService {
 			result.put("before", before);
 			result.put("after", after);
 			result.put("changedFields", changedFields);
+			if (changedFields.contains("spaceGb") || changedFields.contains("spaceNm")) {
+				result.put("branchId", branchId);
+			}
 			result.put("changed", !changedFields.isEmpty());
 			result.put("serviceId", serviceId);
 			result.put("success", matched);
@@ -2476,15 +2482,6 @@ public class NewcarService {
 	        if ("S_REQ".equals(procSt)) {
 	            param.put("JUDGE_ST", "S_REQ");
 	            
-	            SchedulerDto specialistInfo = schedulerMapper.selectNewcarSpecialistInfo(row.get("SU_ID").toString());
-                String specialistPhone = specialistInfo == null ? "" : specialistInfo.getSPECIALIST_HP_NO();
-                if (specialistPhone != null && !specialistPhone.contains("-")) {
-                    if (specialistPhone.length() == 11) {
-                        specialistPhone = specialistPhone.replaceAll("(\\d{3})(\\d{4})(\\d{4})", "$1-$2-$3");
-                    } else if (specialistPhone.length() == 10) {
-                        specialistPhone = specialistPhone.replaceAll("(\\d{3})(\\d{3})(\\d{4})", "$1-$2-$3");
-                    }
-                }
                 // 서비스 정보
                 Map<String, Object> service =
         		mortgageMapper.getTrService(serviceId);
@@ -2496,7 +2493,32 @@ public class NewcarService {
                 // 신차 정보
                 Map<String, Object> detail =
         		newcarMapper.getNewCarDetail(serviceId);
-                
+
+                // 한성은 상태 저장이 성공한 후 공통 접수 문구를 보낸다.
+                if ("WB001".equals(service.get("COMPANY_ID"))) {
+                    param.put("UPD_USER", user.getLOGIN_ID());
+                    int updated = common.update(param, "updateTrService");
+                    updateCount += updated;
+                    updateCount += common.update(param, "updateBpayYn");
+                    if (updated > 0) {
+                        sendHanseongRegistrationReceived(
+                                Objects.toString(detail.get("PAY_HP_NO"), ""),
+                                Objects.toString(service.get("LINK_ID"), ""),
+                                Objects.toString(detail.get("REQ_CAR_NO"), ""),
+                                Objects.toString(service.get("MEMBER_ID"), ""));
+                    }
+                    continue;
+                }
+
+	            SchedulerDto specialistInfo = schedulerMapper.selectNewcarSpecialistInfo(row.get("SU_ID").toString());
+                String specialistPhone = specialistInfo == null ? "" : specialistInfo.getSPECIALIST_HP_NO();
+                if (specialistPhone != null && !specialistPhone.contains("-")) {
+                    if (specialistPhone.length() == 11) {
+                        specialistPhone = specialistPhone.replaceAll("(\\d{3})(\\d{4})(\\d{4})", "$1-$2-$3");
+                    } else if (specialistPhone.length() == 10) {
+                        specialistPhone = specialistPhone.replaceAll("(\\d{3})(\\d{3})(\\d{4})", "$1-$2-$3");
+                    }
+                }
                 String smsText = "안녕하세요. 폴스타 차량의 등록 신청이 관청에 접수되었습니다.\n\n"
                 		+ "주문번호 : " + service.get("LINK_ID") + "\r\n차대번호 : " + detail.get("CARID_NO") + "\r\n\r\n" 
                         + "[취득세 감면 대상자 유의사항]\n"
@@ -2526,6 +2548,58 @@ public class NewcarService {
 	    return updateCount;
 	}
 
+
+    /** 제작증 반영과 오전 스케줄이 당일 한성 심사요청에서 같은 상태 전환을 사용한다. */
+    public int requestHanseongRegistrationToday(String serviceId, String memberId) {
+        int updated = common.update(Map.of("SERVICE_ID", serviceId, "UPD_USER", memberId), "requestWb001RegistrationToday");
+        if (updated != 1) return updated;
+
+        // 기존 스케줄과 동일하게 보험 결과를 기다리지 않고 관청 목록에서 가입 확인값을 사용한다.
+        try {
+            insertAndSendNewcarInsurance(serviceId, "WB001", memberId);
+        } catch (Exception ex) {
+            logger.error("[보험접수] 한성 당일 심사요청 보험 연계 실패 - serviceId: {}", serviceId, ex);
+        }
+        try {
+            Map<String, Object> service = mortgageMapper.getTrService(serviceId);
+            Map<String, Object> car = newcarMapper.getNewCarDetail(serviceId);
+            sendHanseongRegistrationReceived(Objects.toString(car.get("PAY_HP_NO"), ""),
+                    Objects.toString(service.get("LINK_ID"), ""), Objects.toString(car.get("REQ_CAR_NO"), ""),
+                    Objects.toString(service.get("MEMBER_ID"), ""));
+        } catch (RuntimeException ex) {
+            logger.error("[등록 접수 안내] 한성 문자 발송 실패 - serviceId: {}", serviceId, ex);
+        }
+        return updated;
+    }
+
+    /** 한성의 자동·수동 심사요청에서 같은 등록 접수 문구를 사용한다. */
+    public void sendHanseongRegistrationReceived(
+            String payerPhone, String commissionNo, String carNo, String memberId) {
+        if (isBlank(payerPhone)) {
+            return;
+        }
+
+        SchedulerDto specialist = isBlank(memberId) ? null : schedulerMapper.selectNewcarSpecialistInfo(memberId);
+        String specialistPhone = specialist == null ? "" : specialist.getSPECIALIST_HP_NO();
+        String smsText = "안녕하세요. 벤츠(한성자동차) 차량의 등록 신청이 관청에 접수되었습니다.\n\n"
+                + "커미션번호 : " + safeValue(commissionNo) + "\n차량번호 : " + safeValue(carNo) + "\n\n"
+                + "[취득세 감면 대상자 유의사항]\n"
+                + "1. 감면 혜택을 받은 차량은 정해진 법적 요건(의무 보유 기간 등)을 유지해야 합니다. 요건 변동(조기 매각 등) 사유가 발생할 경우, 감면받은 지방세가 환수될 수 있으며 사유 발생일로부터 60일 이내 미신고 시 가산세가 부과될 수 있으니 유의해 주시기 바랍니다.\n"
+                + "2. 기존 감면과 동일한 감면은 적용할 수 없습니다. 대체 취득의 경우 신규 차량 등록일부터 60일 내에 기존 감면 차량을 말소하거나 소유권을 이전해야 합니다.\n\n"
+                + "[저공해 차량 대상자 안내사항]\n"
+                + "저공해 차량 등록 정보는 신규 등록을 마친 다음 날부터 무공해차 통합누리집에서 확인하실 수 있습니다.\n\n"
+                + "[외부 장치용 번호판 수요자 안내사항]\n"
+                + "외부 장치용 번호판은 신규등록 완료 후 가까운 차량등록관청에 방문하여 외부 장치용 번호판을 신청하실 수 있습니다.\n\n"
+                + "※ 본 메시지는 자동 발송되는 발신전용 메시지입니다. 문의사항이 있으신 고객님은 담당 SC에게 문의 부탁 드립니다."
+                + (isBlank(specialistPhone) ? "" : "\n담당 SC : " + specialistPhone);
+
+        Map<String, Object> sms = new HashMap<>();
+        sms.put("PAY_HP_NO", payerPhone);
+        sms.put("TEXT", smsText);
+        sms.put("MSG_TYPE", "3");
+        sms.put("SUBJECT", "등록 접수 안내");
+        commonService.sendSms(sms);
+    }
 
     /**
      * 결제정보 초기값
@@ -2852,6 +2926,11 @@ public class NewcarService {
 				} else {
 				    result.put("RESULT_CD", "0");
 				    result.put("MESSAGE", "신청완료");
+				    if ("WB001".equals(mService.get("COMPANY_ID")) && "P_REQ".equals(procSt)) {
+				        String phoneNo = numplateService.getNumplateSelectPhoneNo(mNewCar, lOwnerInfoList);
+				        numplateService.processNumplateSelectSms(mService, mNewCar, phoneNo,
+				                Objects.toString(mCarNoDetach.get("CUSTOMER_NM"), ""));
+				    }
 				}
 		    }
 		    
@@ -3128,7 +3207,7 @@ public class NewcarService {
                 || "Y".equals(taxReceipt.get("ETC1")) || "N".equals(taxReceipt.get("ETC1")));
     }
 
-    private void replaceTaxReceipt(String serviceId, Map<String, Object> taxReceipt) {
+    void replaceTaxReceipt(String serviceId, Map<String, Object> taxReceipt) {
         Map<String, Object> param = new HashMap<>();
         param.put("SERVICE_ID", serviceId);
         common.delete(param, "deleteTrTaxReceipt");

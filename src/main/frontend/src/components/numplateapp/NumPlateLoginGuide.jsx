@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CircleHelp, Download, Fingerprint, Smartphone } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CircleHelp, Download, Fingerprint, Smartphone, X } from 'lucide-react';
 import NumPlateGuideExample from './NumPlateGuideExample';
 
 const STORAGE_KEY = 'numplateapp.login-guide-complete';
@@ -18,7 +18,7 @@ const topics = {
   login: {
     title: '로그인 따라하기', icon: Smartphone, summary: '정보 입력과 패스키 생성을 영상으로 확인해 보세요.',
     steps: [
-      { scene: 'login-input', title: '로그인 정보 입력', description: ['휴대폰 번호와 새로 설정한 비밀번호를 입력해 주세요.', '자동로그인을 클릭하시면 최대 30일 로그인 없이 이용 가능합니다.', '로그인 버튼을 눌러주세요.'], hint: '처음 이용할 때는 관리자에게 비밀번호 설정 링크를 요청해 주세요. 비밀번호는 12~20자이며 영문 대문자, 숫자, 특수기호를 각각 하나 이상 넣어 주세요. 자동로그인은 화면의 「로그인 상태 유지」를 선택하면 돼요. 로그아웃하거나 서버 세션이 종료되면 다시 로그인해야 해요.' },
+      { scene: 'login-input', title: '로그인 정보 입력', description: ['휴대폰 번호와 새로 설정한 비밀번호를 입력해 주세요.', '「로그인 상태 유지」를 선택하면 최대 30일 동안 다시 로그인할 필요가 없어요.', '로그인 버튼을 눌러주세요.'], hint: '처음 이용할 때는 관리자에게 비밀번호 설정 링크를 요청해 주세요. 비밀번호는 12~20자이며 영문 대문자, 숫자, 특수기호를 각각 하나 이상 넣어 주세요. 로그아웃하거나 서버 세션이 종료되면 다시 로그인해야 해요.' },
       { scene: 'login-passkey', title: '로그인 패스키 생성', description: ['패스키 만들기 창이 뜨면 계속 버튼을 눌러주세요.', '처리목록 화면에 [비밀번호를 저장하시겠습니까?] 팝업이 나타났을때 저장을 누르시면 이후 로그인시 아이디/비밀번호 입력 없이 편하게 로그인 가능합니다.'], hint: '비밀번호 저장은 다음 입력을 도와주는 기능이며, 지문·얼굴로 로그인하는 패스키와는 달라요. 안내 창이 나오지 않아도 직접 입력하여 로그인할 수 있어요.' },
     ],
   },
@@ -30,8 +30,9 @@ const topics = {
   },
 };
 
-export default function NumPlateLoginGuide({ disabled = false, onGuideChange }) {
+export default function NumPlateLoginGuide({ autoOpen, disabled = false, onGuideChange }) {
   const [open, setOpen] = useState(() => {
+    if (!autoOpen) return false;
     try {
       return localStorage.getItem(STORAGE_KEY) !== 'true';
     } catch {
@@ -87,8 +88,12 @@ export default function NumPlateLoginGuide({ disabled = false, onGuideChange }) 
 
   const header = (
     <header className="numplate-guide-header">
-      <span>DACOS <span>· 처음 사용 안내</span></span>
-      <button type="button" className="numplate-guide-skip" onClick={finish}>건너뛰기</button>
+      {currentTopic ? (
+        <button type="button" className="numplate-guide-menu" onClick={() => chooseTopic(null)}>
+          <ArrowLeft aria-hidden="true" />다른 안내 보기
+        </button>
+      ) : <span>DACOS <span>· 처음 사용 안내</span></span>}
+      <button type="button" className="numplate-guide-close" aria-label="가이드 닫기" onClick={finish}><X aria-hidden="true" /></button>
     </header>
   );
   const content = (
@@ -115,7 +120,7 @@ export default function NumPlateLoginGuide({ disabled = false, onGuideChange }) 
         ) : (
           <>
             <h2 id="numplate-guide-title" ref={headingRef} tabIndex={-1}>앱 설치 및 로그인 가이드</h2>
-            <p id="numplate-guide-description" className="numplate-guide-description">처음이라면 「휴대폰에 앱 설치하기」부터 눌러 보세요.</p>
+            <p id="numplate-guide-description" className="numplate-guide-description">필요한 안내를 선택해 주세요.</p>
             <div className="numplate-guide-topics">
               {Object.entries(topics).map(([key, item]) => {
                 const Icon = item.icon;
@@ -127,11 +132,10 @@ export default function NumPlateLoginGuide({ disabled = false, onGuideChange }) 
           </>
         )}
       </div>
-      <footer className={`numplate-guide-actions${last ? ' is-last' : ''}`}>
+      <footer className="numplate-guide-actions">
         {currentTopic && step > 0 && <button type="button" className="numplate-guide-previous" onClick={() => setStep(step - 1)}><ArrowLeft aria-hidden="true" />이전</button>}
         {currentTopic && !last && <button type="button" className="numplate-guide-next" onClick={() => setStep(step + 1)}>다음<ArrowRight aria-hidden="true" /></button>}
-        {last && <button type="button" className="numplate-guide-menu" onClick={() => setTopic(null)}>다른 안내 보기</button>}
-        {(!currentTopic || last) && <button type="button" className="numplate-guide-next" onClick={finish}>안내 마치기</button>}
+        {(!currentTopic || last) && <button type="button" className="numplate-guide-next" onClick={finish}>바로 로그인</button>}
       </footer>
     </>
   );

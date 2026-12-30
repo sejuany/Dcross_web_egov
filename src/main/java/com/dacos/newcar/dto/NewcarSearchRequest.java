@@ -34,6 +34,8 @@ public class NewcarSearchRequest {
     private String SANGSA_ID;
     /** 처리 상태 */
     private String PROC_ST;
+    /** 한성 화면에 표시되는 처리상태 */
+    private String STATUS_LABEL;
     /** 심사 상태 */
     private String JUDGE_ST;
     /** 차량 번호 */
@@ -58,6 +60,8 @@ public class NewcarSearchRequest {
     private String LINK_ID;
     /** 담당자명 */
     private String USER_NM;
+    /** 삼천리 감면 대상 검색: 전체는 공백, Y는 00 외 코드, N은 미적용 */
+    private String NTAX_YN;
     /** 가상계좌 번호 */
     private String VBANK_NO;
     /** 기타 구분 */

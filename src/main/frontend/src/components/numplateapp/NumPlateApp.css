@@ -67,8 +67,15 @@ body:has(.numplate-app-shell) #root { height: auto; min-height: 100dvh; }
   color: #66758a;
 }
 
+.numplate-login-guide,
+.numplate-guide-topic > span {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
 .numplate-login-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 18px 0 14px; padding: 5px; border: 1px solid #d9e3ef; border-radius: 13px; background: #f1f5fa; }
-.numplate-login-mode button { min-height: 46px; padding: 8px; border: 0; border-radius: 9px; background: transparent; color: #61758d; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.numplate-login-mode button { min-height: 46px; padding: 8px; border: 0; border-radius: 9px; background: transparent; color: #52647a; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .numplate-login-mode button[aria-pressed="true"] { background: #1e66b3; color: #fff; box-shadow: 0 3px 7px #174f8c24; }
 .numplate-login-mode button:focus-visible { outline: 3px solid #7bb6f2; outline-offset: 2px; }
 .numplate-login-mode button:disabled { cursor: default; opacity: .55; }
@@ -131,9 +138,11 @@ body:has(.numplate-app-shell) #root { height: auto; min-height: 100dvh; }
 .numplate-login-guide-button:disabled { opacity: .5; cursor: default; }
 .numplate-passkey-button { width: 100%; min-height: 52px; margin-top: 10px; border: 1px solid #1e66b3; border-radius: 12px; background: #fff; color: #174f8c; font-weight: 800; }
 .numplate-passkey-button:disabled { opacity: .5; }
+.numplate-login-reset { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 10px; text-underline-offset: 3px; }
 .numplate-mobile-auth { display: grid; gap: 12px; margin-top: 10px; }
 .numplate-text-button { border: 0; background: none; color: #52647a; text-decoration: underline; }
 .numplate-login-message { margin: 18px 0 0; color: #b42318; font-size: 14px; text-align: center; }
+.numplate-login-card form .numplate-login-message { margin: 0 0 16px; line-height: 1.5; word-break: keep-all; outline-offset: 4px; }
 
 /* 최초 로그인 안내는 본문을 밀지 않고 안내 본문만 스크롤한다. */
 .numplate-login-tutorial {
@@ -160,7 +169,8 @@ body:has(.numplate-app-shell) #root { height: auto; min-height: 100dvh; }
 .numplate-login-tutorial button:focus-visible { outline: 3px solid #1767ba; outline-offset: 3px; }
 .numplate-login-tutorial button:disabled { opacity: .5; cursor: default; }
 .numplate-login-guide-button { min-height: 52px; font-size: 16px; }
-.numplate-guide-skip { padding: 0 4px; background: transparent; color: #52647a; }
+.numplate-guide-close { width: 44px; background: transparent; color: #52647a; }
+.numplate-guide-menu { padding: 0; background: transparent; color: #174f8c; }
 .numplate-guide-step { margin: 0 0 10px; color: #174f8c; font-size: 16px; font-weight: 800; }
 .numplate-guide-step span { margin-left: 5px; color: #52647a; font-weight: 500; }
 .numplate-login-tutorial h2,
@@ -179,10 +189,6 @@ body:has(.numplate-app-shell) #root { height: auto; min-height: 100dvh; }
 .numplate-guide-actions svg { width: 20px; height: 20px; flex-shrink: 0; }
 .numplate-guide-previous { padding: 0 14px; border: 1px solid #ccd9e8 !important; border-radius: 12px; background: #fff; color: #294e75; }
 .numplate-guide-actions .numplate-guide-next { flex: 1; min-width: 0; padding: 10px 16px; border-radius: 12px; background: #1e66b3; color: #fff; }
-.numplate-guide-menu { min-width: 0; padding: 10px 12px; border: 1px solid #ccd9e8 !important; border-radius: 12px; background: #f4f7fb; color: #294e75; }
-.numplate-guide-actions.is-last { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.numplate-guide-actions.is-last .numplate-guide-next { grid-column: 1 / -1; }
-.numplate-guide-actions.is-last .numplate-guide-menu:first-child { grid-column: 1 / -1; }
 .numplate-guide-topics { display: grid; gap: 12px; margin-top: 20px; }
 .numplate-guide-topics .numplate-guide-topic { display: grid; grid-template-columns: 32px minmax(0, 1fr) 20px; justify-content: stretch; gap: 4px 10px; width: 100%; padding: 16px; border: 1px solid #cedff2; border-radius: 16px; background: #f7faff; color: #163b68; text-align: left; }
 .numplate-guide-topic > svg:first-child,

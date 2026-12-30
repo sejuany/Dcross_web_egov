@@ -22,6 +22,7 @@ import { ATTACH_IMAGE_LIST, LEGACY_ATTACH_IMAGE_LOGIN, LEGACY_ATTACH_IMAGE_LIST 
 import WaNewcarGuide from './guide/WaNewcarGuide';
 import DacosRoutes from './dacos/DacosRoutes';
 import PwaManifest from './components/common/PwaManifest';
+import Wb001PaymentReceipt from './components/newcar/Wb001PaymentReceipt';
 
 function App() {
   return (
@@ -55,6 +56,7 @@ function AppRoutes() {
 			<Route path="/guide/wa-newcar" element={<WaNewcarGuide />} />
             <Route path="/wa/*" element={<WaRoutes />} />
             <Route path="/dealer/*" element={<DacosRoutes />} />
+            <Route path="/newcar/wb001-receipt/:serviceId" element={<ProtectedRoute><Wb001PaymentReceipt /></ProtectedRoute>} />
             <Route path="/signup" element={<SignupTerm />} />
             <Route path="/signup-form" element={<SignForm />} />
 			{/* 고객용 업로드 페이지 */}

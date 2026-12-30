@@ -65,7 +65,7 @@ public class ReceiptPdfCreator {
                         new String[]{money(acq), money(ureg), money(inji), money(stamp)},
                         "세금 합계 (A)", money(tax));
                 drawTable(cs, font, bold, 304, 663, 277, "금액 (VAT포함)",
-                        new String[]{"등록 대행 수수료", "번호판 비용", "채권 처리 대행 수수료"},
+                        new String[]{"등록 대행 수수료", "번호판 비용", "채권 전자납부 수수료"},
                         new String[]{money(agencyFee), money(plateFee), money(bondFee)},
                         "수수료 합계 (B)", money(fee));
                 drawText(cs, bold, 7, "* 세금계산서 / 현금영수증 발행 목록", 304, 523, 37, 99, 235);
@@ -194,7 +194,7 @@ public class ReceiptPdfCreator {
     private static void drawBondSell(PDPageContentStream cs, PDFont font, PDFont bold,
             Map<String, Object> bond, Object receiptDate, BigDecimal total) throws IOException {
         String[] labels = {"(1) 채권금액", "(2) 선급이자", "(3) 소득(법인)세", "(4) 주민세",
-                "(5) 채권 처리 대행 수수료", "(6) 금융결제원 수수료", "(7) 매도금액", "납부일자"};
+                "(5) 채권 수수료", "(6) 금융결제원 수수료", "(7) 매도금액", "납부일자"};
         String[] fields = {"FIELD16", "FIELD24", "FIELD25", "FIELD26", "FIELD27", "FIELD18", "FIELD23"};
         String[] values = new String[8];
         for (int i = 0; i < fields.length; i++) values[i] = money(amount(bond.get(fields[i])));

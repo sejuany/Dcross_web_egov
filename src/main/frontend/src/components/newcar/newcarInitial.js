@@ -12,6 +12,7 @@ export const initialDsService = {
 	JUDGE_ST: '',
 	RETURN_TX: '',
 	COMPANY_ID: '',
+	BRANCH_ID: '',
 	LINK_ID: '',
 	GOVT_ID: '',
 	UPD_USER: ''
@@ -269,6 +270,7 @@ export const serviceMap = {
 	JUDGE_ST: 'JUDGE_ST',
 	RETURN_TX: 'RETURN_TX',
 	COMPANY_ID: 'COMPANY_ID',
+	BRANCH_ID: 'BRANCH_ID',
 	GOVT_ID: 'GOVT_ID',
 	LINK_ID: 'LINK_ID',
 };
@@ -286,6 +288,11 @@ export const newCarMap = {
 	// 차량정보
 	MADE_DT: 'MADE_DT',
 	MADE_YY: 'MADE_YY',
+	CAR_CC: 'CAR_CC',
+	GETIN_NO: 'GETIN_NO',
+	CAR_KD_CD: 'CAR_KD_CD',
+	VH_TY_CD: 'VH_TY_CD',
+	CAR_PACKAGE: 'CAR_PACKAGE',
 	CAR_KD: 'CAR_KD',
 	CAR_NM: 'CAR_NM',
 	FM_NM: 'FM_NM',

@@ -214,6 +214,23 @@ public class CompanyService {
                 }
 
                 if (!isBlank(toStr(baseAddr.get("BASE_NM")))) {
+                    if ("WB001".equals(companyId)) {
+                        // 편집한 번호만 반영한다. 기존 행의 ROAD_NM에는 도로명이 남아 있을 수 있다.
+                        if (baseAddr.containsKey("LEASE_BIZ_NO")) {
+                            String bizNo = toStr(baseAddr.get("LEASE_BIZ_NO"));
+                            if (!bizNo.isEmpty() && !bizNo.matches("[0-9]{10}")) {
+                                throw new BusinessException("사업자등록번호는 숫자 10자리로 입력해주세요.", 400);
+                            }
+                            baseAddr.put("BIZ_NO", bizNo);
+                        }
+                        if (baseAddr.containsKey("LEASE_CORP_NO")) {
+                            String corpNo = toStr(baseAddr.get("LEASE_CORP_NO"));
+                            if (!corpNo.isEmpty() && !corpNo.matches("[0-9]{13}")) {
+                                throw new BusinessException("법인등록번호는 숫자 13자리로 입력해주세요.", 400);
+                            }
+                            baseAddr.put("ROAD_NM", corpNo);
+                        }
+                    }
                     companyMapper.insertCompanyManageBaseAddr(baseAddr);
                 }
             }

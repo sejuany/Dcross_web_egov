@@ -40,6 +40,11 @@ public interface AuthMapper {
     List<Map<String, Object>> selectAssociation(Map<String, Object> params);
 
     List<Map<String, Object>> selectBranchID(Map<String, Object> params);
+
+    List<Map<String, Object>> selectWb001SignupSangsaList(
+            @Param("branchId") String branchId,
+            @Param("sangsaId") String sangsaId,
+            @Param("keyword") String keyword);
     
     Map<String, Object> selectMBCount(Map<String, Object> request);
     

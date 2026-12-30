@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import NumPlateNewPasswordField from './NumPlateNewPasswordField';
@@ -7,14 +7,17 @@ import './NumPlateApp.css';
 
 export default function NumPlatePasswordReset() {
   const { hash, pathname, search } = useLocation();
-  const [token, setToken] = useState(() => new URLSearchParams(hash.slice(1)).get('token') || '');
+  const [token, setToken] = useState('');
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [complete, setComplete] = useState(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // 링크 비밀값은 화면 메모리에서만 사용한다.
     if (hash && window.location.hash === hash) {
+      setToken(new URLSearchParams(hash.slice(1)).get('token') || '');
+      setComplete(false);
+      setMessage('');
       window.history.replaceState(window.history.state, '', pathname + search);
     }
   }, [hash, pathname, search]);
@@ -49,7 +52,7 @@ export default function NumPlatePasswordReset() {
         <h1>비밀번호 설정</h1>
         {complete ? <p role="status">비밀번호를 설정했습니다. 새 비밀번호로 로그인해 주세요.</p> : (
           <p id="numplate-password-rules" className="numplate-login-guide">
-            {token ? NEW_PASSWORD_RULES : ''}
+            {token ? NEW_PASSWORD_RULES : '관리자에게 비밀번호 설정 링크를 요청해 주세요. 받은 링크를 열어 새 비밀번호를 설정하세요.'}
           </p>
         )}
         {token && (

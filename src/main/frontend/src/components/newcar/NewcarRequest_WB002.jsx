@@ -62,6 +62,14 @@ const NewcarRequest_WB002 = () => {
     const [leaseType, setLeaseType] = useState('');
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
+    const [imageUploadEnabled, setImageUploadEnabled] = useState(false);
+    useEffect(() => {
+        let active = true;
+        axios.get('/api/newcar/production-certificate-options').then(response => {
+            if (active) setImageUploadEnabled(response.data?.success === true && response.data?.data?.imageUploadEnabled === true);
+        }).catch(() => {});
+        return () => { active = false; };
+    }, []);
     const [modal, setModal] = useState('');
     const [secondOwner, setSecondOwner] = useState(false);
     const [addressTarget, setAddressTarget] = useState(null);
@@ -173,7 +181,7 @@ const NewcarRequest_WB002 = () => {
     const selectPdf = async event => {
         const file = event.target.files?.[0]; event.target.value = '';
         if (!file || !editable) return;
-        if (!/\.pdf$/i.test(file.name) || file.size > 10 * 1024 * 1024) { setMessage('10MB 이내의 PDF 한 개를 선택해 주세요.'); return; }
+        if (!(imageUploadEnabled ? /\.(pdf|jpe?g|png)$/i : /\.pdf$/i).test(file.name) || file.size > 10 * 1024 * 1024) { setMessage(imageUploadEnabled ? '10MB 이내의 PDF, JPG 또는 PNG 한 개를 선택해 주세요.' : '10MB 이내의 PDF 한 개를 선택해 주세요.'); return; }
         setBusy(true); setMessage('');
         try {
             const body = new FormData(); body.append('file', file);
@@ -347,7 +355,7 @@ const NewcarRequest_WB002 = () => {
             <button type="button" className="btn-erp light" disabled={!editable} onClick={() => fileRef.current?.click()}>제작증 업로드</button>
             <button type="button" className="btn-erp light" disabled={busy} onClick={showPaper}>등록증 확인</button>
             <button type="button" className="btn-erp light wb002-hidden" disabled={busy} onClick={() => setModal('tax')}>세금계산서/현금영수증 정보</button>
-            <input ref={fileRef} type="file" accept="application/pdf,.pdf" hidden onChange={selectPdf} aria-label="제작증 PDF" />
+            <input ref={fileRef} type="file" accept={imageUploadEnabled ? "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png" : "application/pdf,.pdf"} hidden onChange={selectPdf} aria-label={imageUploadEnabled ? '제작증 파일' : '제작증 PDF'} />
         </div><div className="toolbar-right">
             <button type="button" className="btn-erp" disabled={!editable} onClick={() => save('REQUEST')}>신청</button>
             <button type="button" className="btn-erp" disabled={!editable} onClick={() => save()}>저장</button>

@@ -834,14 +834,14 @@ const ExemptionWarningModal = memo(({ notice, onClose, onConfirm }) => {
                     {ecoNotice ? (
                         <>
                             <p className="wa-exemption-warning-main">
-                                해당 차량은 친환경 차량으로 취득세 140만원 감면 대상입니다.
+                                해당 차량은 친환경 차량으로 취득세 90만원 감면 대상입니다.
                                 <br />
                                 {ecoNotice.targetName} 선택 시 친환경 감면은 적용되지 않습니다.
                                 {' '}
                                 <span className="wa-exemption-warning-highlight-inline">(중복감면 불가)</span>
                             </p>
                             <div className="wa-eco-exemption-list">
-                                <div>■ 친환경 차량 – 취득세 140만원 감면</div>
+                                <div>■ 친환경 차량 – 취득세 90만원 감면</div>
                                 <div>■ {ecoNotice.benefit}</div>
                             </div>
                         </>

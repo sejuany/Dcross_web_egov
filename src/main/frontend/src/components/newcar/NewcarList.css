@@ -130,6 +130,42 @@
     opacity: 0.6;
 }
 
+/* 삼천리 업로드 메뉴는 기본 details 요소로 열고 닫는다. */
+.wb002-upload-menu { position: relative; margin-left: 10px; }
+.wb002-upload-menu > summary {
+    display: flex;
+    align-items: center;
+    list-style: none;
+    background: #0d9488;
+    border-color: #0f766e;
+    color: white;
+}
+.wb002-upload-menu > summary::-webkit-details-marker { display: none; }
+.wb002-upload-items {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 20;
+    width: 180px;
+    padding: 4px;
+    background: white;
+    border: 1px solid #ced4da;
+}
+.wb002-upload-items > button {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    padding: 8px;
+    border: 0;
+    background: white;
+    color: #173451;
+    text-align: left;
+    cursor: pointer;
+}
+.wb002-upload-items > button:hover { background: #eef5ff; }
+.wb002-upload-items > button:disabled { color: #8a94a1; cursor: default; }
+.wb002-upload-items span { color: #7a8fa6; }
+
 .loading-overlay {
     position: fixed;
     top: 0;
@@ -570,6 +606,175 @@
     min-height: 440px;
     overflow: hidden;
     width: min(92vw, 1180px);
+}
+
+/* 7페이지의 기간·조건·조회 버튼을 한 줄에 배치한다. */
+.wb001-search {
+    display: grid;
+    grid-template-columns: minmax(330px, 1.45fr) minmax(0, 6fr) auto;
+    align-items: start;
+    flex: 0 0 auto;
+    gap: 8px;
+    padding: 8px;
+    background: #f6f8fb;
+    border-bottom: 1px solid #e1e8f0;
+    color: #23334b;
+    font-size: 12px;
+}
+
+.wb001-period,
+.wb001-filters,
+.wb001-search-actions {
+    display: grid;
+    min-width: 0;
+    gap: 6px;
+}
+
+.wb001-period {
+    align-self: start;
+}
+
+.wb001-date-inputs {
+    display: grid;
+    grid-template-columns: minmax(86px, auto) minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 5px;
+}
+
+.wb001-date-buttons,
+.wb001-date-direction {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.wb001-date-buttons > button {
+    flex: 1;
+}
+
+.wb001-filters {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    align-self: center;
+    min-width: 0;
+    padding: 3px 6px;
+}
+
+.wb001-filters > label {
+    display: grid;
+    gap: 4px;
+    font-weight: 700;
+}
+
+.wb001-search select,
+.wb001-search input:not([type="checkbox"]) {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    height: 34px;
+    padding: 0 8px;
+    border: 1px solid #d5dfeb;
+    border-radius: 7px;
+    background: #fff;
+    color: #172b4d;
+    font: inherit;
+    font-weight: 400;
+}
+
+.wb001-search button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 30px;
+    padding: 0 9px;
+    border: 1px solid #d5dfeb;
+    border-radius: 7px;
+    background: #fff;
+    color: #263d5b;
+    font: inherit;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.wb001-date-direction {
+    margin-inline-start: 6px;
+    padding: 2px;
+    gap: 2px;
+    border: 1px solid #dce4ee;
+    border-radius: 999px;
+    background: #eaf0f7;
+}
+
+.wb001-date-direction button {
+    min-height: 24px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    font-size: 11px;
+}
+
+.wb001-date-direction [aria-pressed="true"] {
+    background: #fff;
+    color: #12305b;
+    box-shadow: 0 1px 3px rgb(8 41 90 / 16%);
+}
+
+.wb001-search-actions {
+    grid-template-columns: 1fr 1fr;
+}
+
+.wb001-search-actions .wb001-search-submit {
+    grid-column: 1 / -1;
+    min-height: 34px;
+    background: #103364;
+    border-color: #103364;
+    color: #fff;
+}
+
+@media (max-width: 1270px) {
+    .wb001-search {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .wb001-period {
+        max-width: 390px;
+    }
+
+    .wb001-filters {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    }
+
+    .wb001-search-actions {
+        grid-column: 2;
+        grid-row: 1;
+    }
+}
+
+@media (max-width: 680px) {
+    .wb001-search {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .wb001-period {
+        max-width: none;
+    }
+}
+
+.ag-theme-alpine .wb001-row-complete .ag-cell {
+    color: #1749a6;
+}
+
+.ag-theme-alpine .ag-cell.wb001-plate-electric {
+    background-color: #dbeffd;
+}
+
+.ag-theme-alpine .ag-cell.wb001-plate-corporate {
+    background-color: #e5f3d7;
 }
 
 @media (max-width: 768px) {

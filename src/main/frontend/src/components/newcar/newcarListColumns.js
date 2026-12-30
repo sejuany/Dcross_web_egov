@@ -25,12 +25,10 @@ const formatAmount = (value) => {
 
     return numberValue.toLocaleString('ko-KR');
 };
-// 공통 코드의 업무 의미를 한성 화면 용어로 바꾼다. 저장된 상태 코드는 변경하지 않는다.
-const wb001StatusLabels = {
-    입력: '입력', 저장: '저장', 납부요청: '등록비입금 요청', 납부완료: '등록비입금 완료',
-    심사요청: '등록 중', 심사완료: '등록완료',
-    채권납부요청: '채권 처리중(등록완료)', 지방세요청: '지방세 처리중(등록완료)', 처리완료: '처리완료'
-};
+export const wb001StatusOptions = [
+    '저장', '등록비입금 요청', '제작증 미업로드', '등록준비 완료', '등록 중', '등록 완료',
+    '채권 처리중(등록완료)', '지방세 처리중(등록완료)', '처리 완료'
+];
 
 export const getNewcarListColumns = ({ companyId, memberGb, formatCode }) => {
     // 기본 사용자 항목 (24개)
@@ -116,17 +114,47 @@ export const getNewcarListColumns = ({ companyId, memberGb, formatCode }) => {
         { headerName: '접수번호', field: 'SERVICE_ID',  flex: 1},
     ];
 
-    // 한성 화면설계서 5페이지 순서. 체크박스는 기존 일괄 신청을 위해 유지한다.
+    // 한성 v2.1 7페이지 순서. 체크박스는 기존 일괄 신청에 사용한다.
     const wb001Columns = [
+        { headerCheckboxSelection: true, checkboxSelection: true, width: 40 },
+        { headerName: '순번', colId: 'wb001RowNumber', valueGetter: 'node.rowIndex + 1', sortable: false, width: 60 },
+        { headerName: '등록예정일', field: 'REGIST_DATE', width: 120, valueFormatter: params => formatYyyyMmDd(params.value) },
+        { headerName: '처리상태', field: 'STATUS_LABEL', width: 155 },
+        { headerName: '전시장', field: 'BRANCH_NM', width: 100 },
+        { headerName: '담당자', field: 'MEMBER_NM', width: 90 },
+        { headerName: '커미션 번호', field: 'LINK_ID', width: 145 },
+        { headerName: '차량번호', field: 'R_CAR_NO', width: 110, cellClassRules: {
+            'wb001-plate-electric': ({ data, value }) => Boolean(value) && data?.NUMPLATE_GB === '7',
+            'wb001-plate-corporate': ({ data, value }) => Boolean(value) && ['FG', '2G'].includes(data?.NUMPLATE_GB)
+        } },
+        { headerName: '차대번호', field: 'CARID_NO', width: 180 },
+        { headerName: '소유자 구분', field: 'OWNER_TYPE', width: 105 },
+        { headerName: '대표소유자명', field: 'OWNER_NM', width: 135 },
+        { headerName: '리스사', field: 'LEASE_COMPANY_NM', width: 130 },
+        // 필수서류가 모두 제출된 건을 Y로 표시한다.
+        { headerName: '첨부서류', colId: 'ATTACH_STATUS', width: 90, valueGetter: ({ data }) =>
+            data?.ATTACH_COMPLETE_YN === 'Y' ? 'Y' : 'N' },
+        { headerName: '감면여부', field: 'NTAX_YN', width: 90 },
+        // CARD_PAY_YN(납부 확인)이 아닌 취득세 카드납부 선택 여부다.
+        { headerName: '카드납부', field: 'CARD_YN', width: 90, valueGetter: ({ data }) => data?.CARD_YN === 'Y' ? 'Y' : 'N' },
+        { headerName: '공동명의', field: 'JOINT_OWNER_YN', width: 90 },
+        { headerName: '저공해종류', field: 'LOW_POLLUTION_KD', width: 110 },
+        { headerName: '저공해 번호', field: 'LOW_POLLUTION_NO', width: 170 },
+        { headerName: '입력일', field: 'INS_DATE', width: 120 },
+        { headerName: '입금일', field: 'PAY_DT', width: 120 },
+        // 번호판을 실제 발송 처리한 날짜를 표시한다.
+        { headerName: '배송일', field: 'SEND_YN_DT', width: 120 },
+        { headerName: '등록일', field: 'JUDGE_DT', width: 120 },
+        { headerName: '비고', field: 'RETURN_TX', width: 150 }
+    ];
+
+    // 삼천리 v1.2 3페이지 순서. 서류 판정은 WA001과 같은 공통 목록 응답을 사용한다.
+    const wb002Columns = [
         { headerCheckboxSelection: true, checkboxSelection: true, width: 40 },
         { headerName: '순번', valueGetter: 'node.rowIndex + 1', width: 60 },
         { headerName: '등록예정일자', field: 'REGIST_DATE', width: 120, valueFormatter: params => formatYyyyMmDd(params.value) },
-        { headerName: '처리상태', field: 'PROC_ST', width: 180, valueFormatter: params => {
-            const label = formatCode('PR_ST', params.value);
-            return wb001StatusLabels[label] || label;
-        } },
-        // 커미션 번호는 기존 주문번호(LINK_ID)의 한성 화면 표기다.
-        { headerName: '커미션 번호', field: 'LINK_ID', width: 145 },
+        { headerName: '주문(계약서) 번호', field: 'LINK_ID', width: 170 },
+        { headerName: '처리상태', field: 'PROC_ST', width: 120, valueFormatter: params => formatCode('PR_ST', params.value) },
         { headerName: '구입 조건', colId: 'BUY_CONDITION', width: 130, valueGetter: ({ data }) => {
             if (data?.TASK_CD === 'NORML' && data.PROC_CD === 'I') return '현금/할부';
             if (data?.TASK_CD === 'LEASE') return data.PROC_CD === 'C' ? '이용자명의리스'
@@ -134,32 +162,28 @@ export const getNewcarListColumns = ({ companyId, memberGb, formatCode }) => {
             return '';
         } },
         { headerName: '차대번호', field: 'CARID_NO', width: 180 },
-        // 등록 차량번호가 없으면 신청 시 선택한 번호를 표시하는 공통 조회값이다.
         { headerName: '차량번호', field: 'R_CAR_NO', width: 110 },
         { headerName: '소유자명', field: 'OWNER_NM', width: 120 },
-        // 일반 리스는 TR_OWNERINFO, 이용자명의리스는 CUSTOMER_NM을 공통 SQL에서 연결한다.
         { headerName: '(리스)계약자명', field: 'LEASE_CUSTOMER_NM', width: 140 },
         { headerName: '공급가액', field: 'BUY_AMT', width: 130, valueFormatter: params => formatAmount(params.value), cellClass: 'ag-right-cell' },
-        // 파일 한 개의 존재 여부가 아니라 필수서류 전체의 완료 여부. 첨부 대상이 아니면 빈칸이다.
-        { headerName: '첨부서류', colId: 'ATTACH_STATUS', width: 90, valueGetter: ({ data }) =>
-            data?.ATTACH_YN === 'Y' ? (data.ATTACH_COMPLETE_YN === 'Y' ? 'Y' : 'N') : '' },
-        { headerName: '감면여부', field: 'NTAX_YN', width: 90 },
-        // CARD_PAY_YN(납부 확인)이 아닌 취득세 카드납부 선택 여부다.
+        { headerName: '감면 대상', field: 'NTAX_YN', width: 90 },
+        { headerName: '서류제출', colId: 'ATTACH_STATUS', width: 130, valueGetter: ({ data }) =>
+            data?.ATTACH_YN === 'Y' ? (data.ATTACH_COMPLETE_YN === 'Y' ? 'Y(제출완료)' : 'N(미제출)') : '' },
         { headerName: '카드납부', field: 'CARD_YN', width: 90 },
-        { headerName: '입금일자', field: 'PAY_DT', width: 120 },
-        // 배송 예정일(INSTALL_DT)이 아닌 실제 발송 처리일이다.
-        { headerName: '배송일자', field: 'SEND_YN_DT', width: 120 },
+        { headerName: '근저당 설정', colId: 'WB002_MORTGAGE', width: 110, valueGetter: () => '' },
         { headerName: '등록일자', field: 'JUDGE_DT', width: 120 },
         { headerName: '저공해 종류', field: 'LOW_POLLUTION_KD', width: 110 },
         { headerName: '저공해 번호', field: 'LOW_POLLUTION_NO', width: 170 },
+        { headerName: '배송일자', field: 'INSTALL_DT', width: 120 },
         { headerName: '전시장', field: 'BRANCH_NM', width: 120 },
         { headerName: '신청SC명', field: 'MEMBER_NM', width: 110 },
-        // 비고는 데이터 연결 없이 빈칸으로 제공한다.
-        { headerName: '비고', colId: 'WB001_REMARK', width: 150, valueGetter: () => '' }
+        { headerName: '비고', colId: 'WB002_REMARK', width: 150, valueGetter: () => '' },
+        { headerName: '입력일자', field: 'INS_DATE', width: 120 }
     ];
 
     // 기업 전용 구성을 우선하고, 그 외에는 기존 권한별 기본 그리드를 그대로 사용한다.
     if (companyId === 'WB001') return wb001Columns;
+    if (companyId === 'WB002') return wb002Columns;
     if (memberGb === 'SA' || memberGb === 'CA') return saColumnDefs;
     if (memberGb === 'SU') return suColumnDefs;
     return defaultColumnDefs;

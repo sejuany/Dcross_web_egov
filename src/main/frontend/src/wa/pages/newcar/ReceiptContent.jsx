@@ -180,7 +180,7 @@ const ReceiptContent = ({
 			amount: feeAmounts.numplate,
 		},
 		{
-			label: "채권 처리 대행 수수료",
+			label: "채권 전자납부 수수료",
 			amount: feeAmounts.bondFee,
 		},
 	];
@@ -203,7 +203,7 @@ const ReceiptContent = ({
 			amount: bondAmounts.residentTax,
 		},
 		{
-			label: "(5) 채권 처리 대행 수수료",
+			label: "(5) 채권 수수료",
 			amount: bondAmounts.handlingFee,
 		},
 		{

@@ -1,0 +1,9 @@
+.venv
+runtime
+models
+.cache
+__pycache__
+logs
+*.log
+*.env
+.test-*

@@ -304,6 +304,11 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.withKey("list", list));
     }
 
+    @PostMapping("/company/signup/sangsa-list")
+    public ResponseEntity<Map<String, Object>> selectSignupSangsaList(@RequestBody Map<String, Object> request) {
+        return ResponseEntity.ok(ApiResponse.withKey("list", authService.selectSignupSangsaList(request)));
+    }
+
     @PostMapping("/member/check-id")
     public ResponseEntity<Map<String, Object>> checkMemberId(@RequestBody Map<String, Object> request) {
         Map<String, Object> result = authService.selectMBCount(request);

@@ -507,6 +507,7 @@ function CompanyManage() {
     const getCurrentCompanyId = () => {
         return selectedCompanyId || company.COMPANY_ID || loginCompanyId;
     };
+    const isWb001 = getCurrentCompanyId() === 'WB001';
 
     const resetScreen = () => {
         setCompany(EMPTY_COMPANY);
@@ -767,10 +768,11 @@ function CompanyManage() {
 
     const handleBaseAddrChange = (e) => {
         const { name, value } = e.target;
+        const length = { LEASE_BIZ_NO: 10, LEASE_CORP_NO: 13 }[name];
 
         setBaseAddrInput(prev => ({
             ...prev,
-            [name]: value,
+            [name]: length ? value.replace(/\D/g, '').slice(0, length) : value,
         }));
     };
 
@@ -848,7 +850,7 @@ function CompanyManage() {
         setBaseAddrInput({
             ...DEFAULT_BASE_ADDR_INPUT,
             COMPANY_ID: selectedCompanyId || company.COMPANY_ID,
-            BIZ_NO: company.BIZ_NO,
+            BIZ_NO: isWb001 ? '' : company.BIZ_NO,
         });
 
         setTimeout(() => {
@@ -916,13 +918,22 @@ function CompanyManage() {
             return;
         }
 
+        if (isWb001 && baseAddrInput.LEASE_BIZ_NO && baseAddrInput.LEASE_BIZ_NO.length !== 10) {
+            await alertMessage('사업자등록번호는 숫자 10자리로 입력해주세요.');
+            return;
+        }
+        if (isWb001 && baseAddrInput.LEASE_CORP_NO && baseAddrInput.LEASE_CORP_NO.length !== 13) {
+            await alertMessage('법인등록번호는 숫자 13자리로 입력해주세요.');
+            return;
+        }
+
         setBaseAddrList(prev => {
             const next = [...prev];
 
             const applyRow = {
                 ...baseAddrInput,
                 COMPANY_ID: selectedCompanyId || company.COMPANY_ID,
-                BIZ_NO: baseAddrInput.BIZ_NO || company.BIZ_NO,
+                BIZ_NO: isWb001 ? baseAddrInput.BIZ_NO : baseAddrInput.BIZ_NO || company.BIZ_NO,
             };
 
             if (selectedBaseIndex >= 0) {
@@ -998,7 +1009,8 @@ function CompanyManage() {
                 hjdCd: 'HJD_CD',
                 hjdNm: 'HJD_NM',
                 roadCd: 'ROAD_CD',
-                roadNm: 'ROAD_NM',
+                // 한성 본거지의 ROAD_NM은 기존 신규등록에서 법인등록번호로 읽는다.
+                roadNm: isWb001 ? undefined : 'ROAD_NM',
                 addrInfo: 'ADDR_INFO',
             },
         },
@@ -1558,6 +1570,20 @@ function CompanyManage() {
                         <label>본거지명</label>
                         <input ref={baseNameRef} type="text" name="BASE_NM" value={baseAddrInput.BASE_NM} onChange={handleBaseAddrChange} disabled={loading || saving || readOnly} />
                     </div>
+                    {isWb001 && <>
+                        <div className="company-manage-base-input-row">
+                            <label htmlFor="company-base-lease-biz-no">사업자등록번호</label>
+                            <input id="company-base-lease-biz-no" type="text" name="LEASE_BIZ_NO" inputMode="numeric"
+                                value={baseAddrInput.LEASE_BIZ_NO ?? baseAddrInput.BIZ_NO} onChange={handleBaseAddrChange}
+                                disabled={loading || saving || readOnly} />
+                        </div>
+                        <div className="company-manage-base-input-row">
+                            <label htmlFor="company-base-lease-corp-no">법인등록번호</label>
+                            <input id="company-base-lease-corp-no" type="text" name="LEASE_CORP_NO" inputMode="numeric"
+                                value={baseAddrInput.LEASE_CORP_NO ?? (/^\d{6}-?\d{7}$/.test(baseAddrInput.ROAD_NM) ? baseAddrInput.ROAD_NM : '')}
+                                onChange={handleBaseAddrChange} disabled={loading || saving || readOnly} />
+                        </div>
+                    </>}
 
 					<div className="company-manage-base-input-row">
 					    <label>주소</label>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './SignForm.css';
 import axios from 'axios';
@@ -257,6 +257,16 @@ const SignForm = () => {
     const [sangsaModalOpen, setSangsaModalOpen] = useState(false);
     const [sangsaSearchKeyword, setSangsaSearchKeyword] = useState('');
     const [sangsaSearchBranchId, setSangsaSearchBranchId] = useState('');
+    const sangsaDialogRef = useRef(null);
+
+    // 영업팀 검색을 열면 가입 폼 위에 모달을 띄우고, 닫으면 검색 버튼으로 포커스를 돌린다.
+    useLayoutEffect(() => {
+        const dialog = sangsaDialogRef.current;
+        if (!sangsaModalOpen || !dialog) return;
+
+        dialog.showModal();
+        return () => dialog.close();
+    }, [sangsaModalOpen]);
 
     const isSpecialForm = signupFormType === SIGNUP_FORM_TYPE.SPECIAL;
     const isDefaultForm = signupFormType === SIGNUP_FORM_TYPE.DEFAULT;
@@ -429,6 +439,7 @@ const SignForm = () => {
 
     const fetchSangsaList = async ({ branchId, keyword }) => {
         const companyId = formData.searchCompanyId.trim().toUpperCase();
+        const isWb001 = companyId === 'WB001';
 
         if (!companyId) {
             alert('회원사 ID가 없습니다.');
@@ -436,9 +447,11 @@ const SignForm = () => {
         }
 
         try {
-            const response = await axios.post('/api/company/sangsa/list', {
+            // 한성 회원가입은 선택한 지점의 팀 이름과 ID만 조회한다.
+            const url = isWb001 ? '/api/company/signup/sangsa-list' : '/api/company/sangsa/list';
+            const response = await axios.post(url, {
                 COMPANY_ID: companyId,
-                BRANCH_ID: branchId || '',
+                BRANCH_ID: isWb001 ? formData.branchId : branchId || '',
                 KEYWORD: keyword || ''
             });
 
@@ -610,7 +623,7 @@ const SignForm = () => {
                 branchId: '',
                 sangsaId: '',
                 memberGb: formType === SIGNUP_FORM_TYPE.SPECIAL ? 'SU' : 'U',
-                loginGb: isBranchOnlySpecialCompany(companyId) ? 'H' : 'P',
+                loginGb: companyId === 'WB001' || isBranchOnlySpecialCompany(companyId) ? 'H' : 'P',
                 registNo: '',
                 registNoSecond: '',
                 loginId: '',
@@ -1506,21 +1519,28 @@ const SignForm = () => {
         if (!sangsaModalOpen) {
             return null;
         }
+        const isWb001 = formData.searchCompanyId.trim().toUpperCase() === 'WB001';
 
         return (
-            <div className="sangsa-modal-backdrop">
+            <dialog ref={sangsaDialogRef} className="sangsa-dialog" aria-labelledby="sangsa-dialog-title"
+                onCancel={(event) => {
+                    event.preventDefault();
+                    closeSangsaModal();
+                }}>
                 <div className="sangsa-modal">
                     <div className="sangsa-modal-header">
-                        <h4>영업팀 검색</h4>
-                        <button type="button" onClick={closeSangsaModal}>×</button>
+                        <h4 id="sangsa-dialog-title">영업팀 검색</h4>
+                        <button type="button" aria-label="닫기" onClick={closeSangsaModal}>×</button>
                     </div>
 
                     <div className="sangsa-modal-body">
                         <div className="sangsa-search-top-row">
                             <select
                                 className="sangsa-branch-select"
+                                aria-label="지점"
                                 value={sangsaSearchBranchId}
                                 onChange={(e) => setSangsaSearchBranchId(e.target.value)}
+                                disabled={isWb001}
                             >
                                 <option value="">전체 지점</option>
                                 {branchOptions.map(item => (
@@ -1532,6 +1552,7 @@ const SignForm = () => {
 
                             <input
                                 className="sangsa-search-input"
+                                aria-label="영업팀 검색어"
                                 type="text"
                                 value={sangsaSearchKeyword}
                                 onChange={(e) => setSangsaSearchKeyword(e.target.value)}
@@ -1540,7 +1561,7 @@ const SignForm = () => {
                                         handleSearchSangsa();
                                     }
                                 }}
-                                placeholder="영업팀 ID 또는 영업팀명 검색"
+                                placeholder={isWb001 ? '영업팀명 검색' : '영업팀 ID 또는 영업팀명 검색'}
                             />
 
                             <button
@@ -1561,7 +1582,7 @@ const SignForm = () => {
                                         <tr>
                                             <th>지점</th>
                                             <th>영업팀명</th>
-                                            <th>사업자번호</th>
+                                            {!isWb001 && <th>사업자번호</th>}
                                             <th>선택</th>
                                         </tr>
                                     </thead>
@@ -1578,7 +1599,7 @@ const SignForm = () => {
                                                 <tr key={`${branchId}-${sangsaId}-${index}`}>
                                                     <td>{branchName}</td>
                                                     <td className="sangsa-name-cell">{sangsaNm}</td>
-                                                    <td>{formatBizNo(bizNo)}</td>
+                                                    {!isWb001 && <td>{formatBizNo(bizNo)}</td>}
                                                     <td>
                                                         <button
                                                             type="button"
@@ -1605,7 +1626,7 @@ const SignForm = () => {
                         </button>
                     </div>
                 </div>
-            </div>
+            </dialog>
         );
     };
 

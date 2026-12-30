@@ -37,7 +37,7 @@
                 TO_DATE(#{START_DT} || '00:00:00', 'YYYYMMDDHH24:MI:SS')
                 AND TO_DATE(#{END_DT} || '23:59:59', 'YYYYMMDDHH24:MI:SS')
             AND TS.WORK_CD = '000'
-            <if test="PROC_ST == null or PROC_ST == ''">AND TS.PROC_ST &lt;&gt; 'DEL'</if>
+            <if test="PROC_ST == null or PROC_ST == ''">AND TS.PROC_ST != 'DEL'</if>
 
         <if test="WORK_CD != null and WORK_CD != ''">
             AND TS.WORK_CD = #{WORK_CD}

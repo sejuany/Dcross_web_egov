@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
+import { Download, RotateCcw, Search } from 'lucide-react';
 import { useTabs, useTabPageState } from '../../context/TabContext'; // 전역 탭
 import axios from 'axios';
 import './NewcarList.css';
@@ -12,7 +13,7 @@ import ErpField from '../common/ErpField';
 import CommonMultiSelect from '../common/CommonMultiSelect';
 import NewcarPDFUpload from './NewcarPDFUpload';
 import { exportAgGridToXlsx } from '../../utils/xlsxExport';
-import { getNewcarListColumns } from './newcarListColumns';
+import { getNewcarListColumns, wb001StatusOptions } from './newcarListColumns';
 
 // Register AG Grid modules
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -60,6 +61,17 @@ const getInitialSearchFilters = (user) => ({
     processStatus: user.member_GB === 'SU' ? 'C_REQ' : '전체',
     deliveryType: '',
     deliveryStatus: '전체',
+    ...(getUserCompanyId(user) === 'WB002' ? { ntaxYn: '', branchId: '' } : {}),
+    ...(getUserCompanyId(user) === 'WB001' ? {
+        dateType: 'REGIST_DATE',
+        startDate: getFormattedDateOffset(0),
+        endDate: getFormattedDateOffset(30),
+        dateDirection: 'future',
+        processStatus: '',
+        deliveryStatus: '',
+        branchId: '',
+        linkId: ''
+    } : {}),
 	selectedTimes: [],
 	selectedDeliveryGb: []
 });
@@ -80,9 +92,11 @@ const NewcarList = ({ isW = false }) => {
     }
     const requestPath = `/newcar/${requestTabId}`;
     const isWb001Company = companyId === 'WB001';
+    const isWb002Company = companyId === 'WB002';
     const [codeMap, setCodeMap] = useState({});
     const [codeListMap, setCodeListMap] = useState({});
     const [companyList, setCompanyList] = useState([]);
+    const [branchList, setBranchList] = useState([]);
     const [toastMessage, setToastMessage] = useState('');
     const [rowData, setRowData] = useState([]);
     const [totalCount, setTotalCount] = useState(0);
@@ -92,7 +106,9 @@ const NewcarList = ({ isW = false }) => {
 	const [errorMessage, setErrorMessage] = useState('');
 	const [selectedRows, setSelectedRows] = useState([]);
 	const [loading, setLoading] = useState(false);
-    const [searchFilters, setSearchFilters] = useTabPageState('searchFilters', () => getInitialSearchFilters(user));
+    const [searchFilters, setSearchFilters] = useTabPageState(
+        isWb001Company ? 'wb001SearchFilters' : 'searchFilters', () => getInitialSearchFilters(user)
+    );
 
     const fetchNewCarList = async () => {
         try {
@@ -114,7 +130,20 @@ const NewcarList = ({ isW = false }) => {
 				DELIVERY_GB: searchFilters.selectedDeliveryGb.join(','),
 				
 			    BRANCH_ID: user.member_GB === 'BA' || user.member_GB === 'SA' ? user.branch_ID : '',
-			    SANGSA_ID: user.member_GB === 'SA' ? user.sangsa_ID : ''
+                SANGSA_ID: user.member_GB === 'SA' ? user.sangsa_ID : '',
+                // 삼천리는 감면·전시장으로 조회하며 화면에서 숨긴 배송·시간 조건은 보내지 않는다.
+                ...(isWb002Company ? {
+                    NTAX_YN: searchFilters.ntaxYn || '', BRANCH_ID: searchFilters.branchId || '',
+                    NUM_PROC_ST: '', TIME_DVSN: '', DELIVERY_GB: ''
+                } : {}),
+                ...(isWb001Company ? {
+                    DATE_CD: searchFilters.dateType,
+                    BRANCH_ID: searchFilters.branchId,
+                    CUSTOMER_NM: searchFilters.customerNM.trim(),
+                    LINK_ID: searchFilters.linkId.trim(),
+                    STATUS_LABEL: searchFilters.processStatus,
+                    PROC_ST: ''
+                } : {})
             };
 
             const response = await axios.post('/api/newcar/list', params);
@@ -184,12 +213,17 @@ const NewcarList = ({ isW = false }) => {
                 if (response.data.success) {
                     setCompanyList(response.data.list);
                 }
+                // 전시장 선택지는 기존 지점 조회를 사용한다. 실제 목록 권한은 서버에서 제한한다.
+                if (isWb001Company || isWb002Company) {
+                    const branches = await axios.get('/api/branch/list', { params: { companyId } });
+                    if (branches.data.success) setBranchList(branches.data.list);
+                }
             } catch (error) {
                 console.error('회사 목록 갱신 실패:', error);
             }
         };
         fetchCompanies();
-    }, []); // 의존성 배열을 비워 컴포넌트 마운트 시 최초 1회만 불러옵니다.
+    }, [companyId, isWb001Company, isWb002Company]);
 
     const columnDefs = React.useMemo(() => getNewcarListColumns({
         companyId, memberGb, formatCode
@@ -404,6 +438,23 @@ const NewcarList = ({ isW = false }) => {
 		gridRef.current?.api?.deselectAll();
     };
 
+    const changeWb001Filter = (key, value) => {
+        setSearchFilters(previous => ({ ...previous, [key]: value }));
+    };
+
+    const setWb001DateRange = (days) => {
+        setSearchFilters(previous => {
+            // 폴스타처럼 내일은 종료일만 바꾸고, 1주일·1개월에만 과거·미래 방향을 적용한다.
+            if (days === 1) return { ...previous, endDate: getFormattedDateOffset(1) };
+            const isPast = previous.dateDirection === 'past';
+            return {
+                ...previous,
+                startDate: getFormattedDateOffset(isPast ? -days : 0),
+                endDate: getFormattedDateOffset(isPast ? 0 : days)
+            };
+        });
+    };
+
     const handleExportExcel = () => {
         const exported = exportAgGridToXlsx(
             gridRef.current?.api,
@@ -549,7 +600,7 @@ const NewcarList = ({ isW = false }) => {
             )}
 
             {/* 상단 툴바 부분(버튼) */}
-            <div className="status-toolbar">
+            {!isWb001Company && <div className="status-toolbar">
                 <div className="toolbar-left">
                     {/*<button className="btn-status" onClick={handleRegistClick}>등록[F10]</button>*/}
 					{/* SA만 보이게 */}
@@ -559,10 +610,20 @@ const NewcarList = ({ isW = false }) => {
 						</>
 					)}
                     <span className="title-count">{totalCount}</span> 건
-                    {isWb001Company && (
-                        <button className="btn-status red" onClick={handlePdfUploadClick} style={{ marginLeft: '10px' }}>제작증 업로드</button>
-                    )}
-                    {(memberGb === 'SA' || memberGb === 'CA') && !isWb001Company && (
+                    {/* 삼천리 업로드는 한 메뉴에서 선택한다. */}
+                    {(memberGb === 'SA' || memberGb === 'CA') && isWb002Company && <>
+                        <details className="wb002-upload-menu">
+                            <summary className="btn-status">업로드 ▾</summary>
+                            <div className="wb002-upload-items">
+                                <button type="button" onClick={event => { event.currentTarget.closest('details').open = false; handleExcelClick(); }}>등록요청 <span>엑셀</span></button>
+                                <button type="button" onClick={event => { event.currentTarget.closest('details').open = false; handlePdfUploadClick(); }}>제작증 <span>PDF</span></button>
+                                {/* 서류 링크 발송은 4~5페이지 작업에서 연결한다. */}
+                                <button type="button" disabled title="서류 링크 발송 준비 중입니다.">서류 <span>링크 발송</span></button>
+                            </div>
+                        </details>
+                        <input type="file" ref={fileInputRef} hidden accept=".xlsx,.xls" onChange={handleExcelUpload} />
+                    </>}
+                    {(memberGb === 'SA' || memberGb === 'CA') && !isWb002Company && (
                         <>
                             <button className="btn-status red" onClick={handleExcelClick} style={{ marginLeft: '10px' }}>Excel 업로드</button>
                             <input
@@ -585,7 +646,7 @@ const NewcarList = ({ isW = false }) => {
                     <button className="btn-status" onClick={handleResetClick}>초기화[F8]</button>
                     <button className="btn-status" onClick={handleCloseClick}>닫기[F9]</button>
                 </div>
-            </div>
+            </div>}
 
             {showPdfUploadModal && (
                 <div className="pdf-upload-modal-overlay">
@@ -600,7 +661,73 @@ const NewcarList = ({ isW = false }) => {
             )}
 
             {/* 검색 조건 부분 */}
-            <ErpSection isHeader={true}>
+            {isWb001Company ? (
+                <section className="wb001-search" aria-label="신규신청현황 검색 조건">
+                    {/* 설계서 7페이지처럼 기간, 검색 항목, 조회 버튼을 왼쪽부터 배치한다. */}
+                    <div className="wb001-period">
+                        <div className="wb001-date-inputs">
+                            <select aria-label="조회 기준일자" value={searchFilters.dateType}
+                                onChange={event => changeWb001Filter('dateType', event.target.value)}>
+                                <option value="REGIST_DATE">등록예정일</option>
+                                <option value="REQUEST_DATE">신청일자</option>
+                                <option value="JUDGE_DATE">등록일</option>
+                            </select>
+                            <input type="date" aria-label="조회 시작일" value={searchFilters.startDate}
+                                onChange={event => changeWb001Filter('startDate', event.target.value)} />
+                            <span>~</span>
+                            <input type="date" aria-label="조회 종료일" value={searchFilters.endDate}
+                                onChange={event => changeWb001Filter('endDate', event.target.value)} />
+                        </div>
+                        <div className="wb001-date-buttons">
+                            {[[0, '오늘'], [1, '내일'], [7, '1주일'], [30, '1개월']].map(([days, label]) => (
+                                <button key={days} type="button" onClick={() => setWb001DateRange(days)}>{label}</button>
+                            ))}
+                            <div className="wb001-date-direction" role="group" aria-label="조회 기간 방향">
+                                {[['past', '과거'], ['future', '미래']].map(([direction, label]) => (
+                                    <button key={direction} type="button"
+                                        aria-pressed={searchFilters.dateDirection === direction}
+                                        onClick={() => changeWb001Filter('dateDirection', direction)}>{label}</button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                    <div className="wb001-filters">
+                        <label>전시장
+                            <select value={searchFilters.branchId} onChange={event => changeWb001Filter('branchId', event.target.value)}>
+                                <option value="">전체</option>
+                                {branchList.map(branch => <option key={branch.BRANCH_ID} value={branch.BRANCH_ID}>{branch.BRANCH_NM}</option>)}
+                            </select>
+                        </label>
+                        <label>처리상태
+                            <select value={searchFilters.processStatus} onChange={event => changeWb001Filter('processStatus', event.target.value)}>
+                                <option value="">전체</option>
+                                {wb001StatusOptions.map(status => <option key={status}>{status}</option>)}
+                            </select>
+                        </label>
+                        <label>번호판 배송상태
+                            <select value={searchFilters.deliveryStatus} onChange={event => changeWb001Filter('deliveryStatus', event.target.value)}>
+                                <option value="">전체</option>
+                                <option value="BEFORE">미배송</option>
+                                <option value="DELIVERY">배송</option>
+                            </select>
+                        </label>
+                        {[['customerNM', '소유자명', '소유자명 입력'], ['carNo', '차량/차대번호', '번호 입력'], ['linkId', '커미션 번호', '커미션 번호 입력']]
+                            .map(([key, label, placeholder]) => (
+                                <label key={key}>{label}
+                                    <input type="text" value={searchFilters[key]} placeholder={placeholder}
+                                        onChange={event => changeWb001Filter(key, event.target.value)} />
+                                </label>
+                            ))}
+                    </div>
+                    <div className="wb001-search-actions">
+                        <button type="button" className="wb001-search-submit" onClick={handleSearchClick}>
+                            <Search size={15} aria-hidden="true" />조회[F2]
+                        </button>
+                        <button type="button" title="엑셀[F7]" onClick={handleExportExcel}><Download size={14} aria-hidden="true" />엑셀</button>
+                        <button type="button" title="초기화[F8]" onClick={handleResetClick}><RotateCcw size={14} aria-hidden="true" />초기화</button>
+                    </div>
+                </section>
+            ) : <ErpSection isHeader={true}>
                 <div className="erp-row">
                     <ErpField label="신청구분" span={5}>
                         {/* 업무구분은 '010' (신규등록)으로 고정 */}
@@ -622,8 +749,8 @@ const NewcarList = ({ isW = false }) => {
 						    ))}
 						</select>
                     </ErpField>
-                    <ErpField label="신청자명" span={2}>
-                        <input type="text" className="erp-input erp-input-text" value={searchFilters.userNM} onChange={e => setSearchFilters({ ...searchFilters, userNM: e.target.value })} />
+                    <ErpField label={isWb002Company ? 'SC명' : '신청자명'} span={2}>
+                        <input type="text" aria-label={isWb002Company ? 'SC명' : '신청자명'} className="erp-input erp-input-text" value={searchFilters.userNM} onChange={e => setSearchFilters({ ...searchFilters, userNM: e.target.value })} />
                     </ErpField>
                     <ErpField label="고객명" span={2}>
                         <input type="text" className="erp-input erp-input-text" value={searchFilters.customerNM} onChange={e => setSearchFilters({ ...searchFilters, customerNM: e.target.value })} />
@@ -637,7 +764,7 @@ const NewcarList = ({ isW = false }) => {
                         <input type="date" className="erp-input erp-input-text" value={searchFilters.startDate} onChange={e => setSearchFilters({ ...searchFilters, startDate: e.target.value })} style={{ width: '40%', display: 'flex'}}/>
                         <span>~</span>
                         <input type="date" className="erp-input erp-input-text" value={searchFilters.endDate} onChange={e => setSearchFilters({ ...searchFilters, endDate: e.target.value })}  style={{ width: '40%', display: 'flex'}}/>
-						<CommonMultiSelect
+                        {!isWb002Company && <CommonMultiSelect
 						    options={timeOptions}
 						    selectedValues={searchFilters.selectedTimes || []}
 						    setSelectedValues={(newTimes) => {
@@ -647,7 +774,7 @@ const NewcarList = ({ isW = false }) => {
 						            selectedTimes: typeof newTimes === 'function' ? newTimes(prev.selectedTimes) : newTimes
 						        }));
 						    }}
-						/>
+                        />}
                     </ErpField>
                     <ErpField label="처리상태" span={2}>
 						<select className="erp-input" value={searchFilters.processStatus} onChange={e => setSearchFilters({ ...searchFilters, processStatus: e.target.value })}>
@@ -659,6 +786,20 @@ const NewcarList = ({ isW = false }) => {
 						    ))}
 						</select>
                     </ErpField>
+                    {/* 삼천리는 기존 배송 조회 자리에서 감면 대상과 전시장을 선택한다. */}
+                    {isWb002Company ? <>
+                        <ErpField label="감면 대상" span={2}>
+                            <select className="erp-input" aria-label="감면 대상" value={searchFilters.ntaxYn || ''} onChange={e => setSearchFilters({ ...searchFilters, ntaxYn: e.target.value })}>
+                                <option value="">전체</option><option value="Y">Y</option><option value="N">N</option>
+                            </select>
+                        </ErpField>
+                        <ErpField label="전시장" span={3}>
+                            <select className="erp-input" aria-label="전시장" value={searchFilters.branchId || ''} onChange={e => setSearchFilters({ ...searchFilters, branchId: e.target.value })}>
+                                <option value="">전체</option>
+                                {branchList.map(branch => <option key={branch.BRANCH_ID} value={branch.BRANCH_ID}>{branch.BRANCH_NM}</option>)}
+                            </select>
+                        </ErpField>
+                    </> : <>
                     <ErpField label="배송구분" span={2}>
 						<CommonMultiSelect
 						    options={dlvOptions}
@@ -680,8 +821,9 @@ const NewcarList = ({ isW = false }) => {
                             ))}
                         </select>
                     </ErpField>
+                    </>}
                 </div>
-            </ErpSection>
+            </ErpSection>}
 
             {/* 데이터 그리드 영역 */}
             <div className="grid-container ag-theme-alpine" style={{ height: '100%', width: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -697,6 +839,8 @@ const NewcarList = ({ isW = false }) => {
                         onRowDoubleClicked={handleRowDoubleClicked}
                         onCellDoubleClicked={handleRowDoubleClicked}
                         onCellClicked={handleCellClicked}
+                        rowClassRules={isWb001Company ? { 'wb001-row-complete': ({ data }) => data?.PROC_ST === 'END' } : undefined}
+                        onSortChanged={isWb001Company ? ({ api }) => api.refreshCells({ columns: ['wb001RowNumber'], force: true }) : undefined}
 						suppressRowClickSelection={false}
 					    onRowDataUpdated={handleGridRowDataUpdated}
                     />

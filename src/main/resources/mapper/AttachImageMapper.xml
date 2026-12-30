@@ -45,7 +45,7 @@
            <choose>
                <when test="WORK_CD == '030'"><if test="VIEW_MODE != 'PARTNER_MODIFY'">AND T.MDF_GB IN ('CARNO', 'BNUM', 'PRPNO')</if></when>
                <otherwise>
-                   <if test="VIEW_MODE != 'KB'">AND TS.PROC_ST &lt;&gt; 'A_RET'</if>
+                   <if test="VIEW_MODE != 'KB'">AND TS.PROC_ST != 'A_RET'</if>
                    <choose><when test="VIEW_MODE == 'KB'">AND T.NUM_CHANGE_YN = 'Y'</when><otherwise>AND (T.NUM_CHANGE_YN = 'Y' OR T.ETC5 = 'Y')</otherwise></choose>
                    <if test="VIEW_MODE != 'KB'">AND (T.CARD_YN IS NULL OR T.CARD_YN = 'N' OR (T.CARD_YN = 'Y' AND T.CARD_PAY_YN = 'Y'))</if>
                    AND EXISTS (SELECT 1 FROM TR_TRNSNAME_SELL S WHERE S.SERVICE_ID = TS.SERVICE_ID)
@@ -58,7 +58,7 @@
                AND TS.JUDGE_DT &lt; TO_DATE(#{END_DT}, 'YYYYMMDD') + 1
            </if>
            <if test="CAR_NO != null and CAR_NO != ''">AND TS.CAR_NO LIKE '%' || #{CAR_NO} || '%'</if>
-           <if test="DIS_YN">AND (TCD.ETC1 IS NULL OR TCD.ETC1 &lt;&gt; 'Y')</if>
+           <if test="DIS_YN">AND (TCD.ETC1 IS NULL OR TCD.ETC1 != 'Y')</if>
     </sql>
 
     <sql id="missingPhotosFilter">
@@ -105,7 +105,7 @@
            <choose>
                <when test="WORK_CD == '030'"><if test="VIEW_MODE != 'PARTNER_MODIFY'">AND T.MDF_GB IN ('CARNO', 'BNUM', 'PRPNO')</if></when>
                <otherwise>
-                   <if test="VIEW_MODE != 'KB'">AND TS.PROC_ST &lt;&gt; 'A_RET'</if>
+                   <if test="VIEW_MODE != 'KB'">AND TS.PROC_ST != 'A_RET'</if>
                    <choose><when test="VIEW_MODE == 'KB'">AND T.NUM_CHANGE_YN = 'Y'</when><otherwise>AND (T.NUM_CHANGE_YN = 'Y' OR T.ETC5 = 'Y')</otherwise></choose>
                    <if test="VIEW_MODE != 'KB'">AND (T.CARD_YN IS NULL OR T.CARD_YN = 'N' OR (T.CARD_YN = 'Y' AND T.CARD_PAY_YN = 'Y'))</if>
                    AND EXISTS (SELECT 1 FROM TR_TRNSNAME_SELL S WHERE S.SERVICE_ID = TS.SERVICE_ID)

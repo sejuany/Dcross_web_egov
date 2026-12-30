@@ -1,4 +1,5 @@
-﻿// 신규등록 예상금액 계산 전용 모듈
+import { gf } from '../../../utils/utils';
+
 /**
  * 신규등록 예상금액 계산 전용 모듈.
  *
@@ -608,8 +609,8 @@ const applyEcoAcqTaxExemption = ({
         code: 'EV',
         ntaxTargetCode: targetCode,
         grossAcqTax,
-        payableAcqTax: grossAcqTax - Math.min(grossAcqTax, 1400000),
-        reason: '전기자동차 취득세 최대 140만원 감면'
+        payableAcqTax: grossAcqTax - Math.min(grossAcqTax, 900000),
+        reason: '전기자동차 취득세 최대 90만원 감면'
     });
 
     return targetExemptionResult.acqReductionAmt >= electricResult.acqReductionAmt
@@ -622,24 +623,22 @@ const applyEcoAcqTaxExemption = ({
 // 향후 신고가액/시가표준액 비교 규칙을 도입하면 이 함수와 buildNewcarEstimateKey(), 테스트를 함께 수정한다.
 const resolveTaxableStandard = (dsNewCar) => getNumber(dsNewCar.BUY_AMT);
 
-// 번호판대 계산함.
-// 이미 TR_PAYMENT에 금액이 있으면 해당 금액 유지하고, 없을 때만 현재 화면의 간단 규칙 사용함.
+// 번호판대 계산
+// 기존 금액이 있으면 유지하고, 없으면 38,400원 적용
 const resolveNumplateAmount = (dsNewCar, paymentRows) => {
     const existingAmount = getPaymentAmount(paymentRows, 'TNUM', 0);
 
+    // 기존 번호판대 유지
     if (existingAmount) {
         return existingAmount;
     }
 
-    if (dsNewCar.NUMPLATE_GB === 'F') {
-        return 28600;
+    // 번호판 미선택
+    if (!dsNewCar.NUMPLATE_GB || dsNewCar.NUMPLATE_GB === 'NOT') {
+        return 0;
     }
 
-    if (dsNewCar.NUMPLATE_GB === '7') {
-        return 31400;
-    }
-
-    return 0;
+    return 38400;
 };
 
 // TM_BOND 조회 지역명과 사용본거지 주소에서 프로시저 지역명 가져옴.
@@ -824,6 +823,57 @@ const resolveEcoBondRelief = ({ dsNewCar, bondGrossAmt, ecoEligibility }) => {
     };
 };
 
+const resolveTreasuryBank = (address, label) => {
+    const source = String(address ?? '').trim();
+    const area = gf.findSidoNm(source);
+    if (area === '서울특별시') return '신한';
+    if (area === '부산광역시') return '국민';
+    if (area === '대전광역시' || area === '세종특별자치시') return '하나';
+    if (area || /^(경기|전라북도|전남광주통합특별시)(\s|$)/.test(source)) return '농협';
+    throw new Error(`${label} 주소의 시·도를 확인해 주세요.`);
+};
+
+export const resolveBondPurchase = (dsNewCar, codes, bondGrossAmt, ecoEligibility = resolveEcoEligibility({ dsNewCar, codes })) => {
+    const bondPreExemption = resolveBondPreExemption(dsNewCar, codes);
+    const bondReliefResult = bondPreExemption.exempt
+        ? {
+            area: bondPreExemption.area,
+            electric: isElectricVehicle(dsNewCar),
+            limit: bondGrossAmt,
+            bondReductionAmt: bondGrossAmt,
+            bondBaseAmt: 0,
+            applied: true,
+            reason: bondPreExemption.reason
+        }
+        : resolveEcoBondRelief({ dsNewCar, bondGrossAmt, ecoEligibility });
+    const bondBaseAmt = roundBondPurchaseAmount(bondReliefResult.bondBaseAmt, bondReliefResult.area);
+    return { bondPreExemption, bondReliefResult, bondBaseAmt };
+};
+
+export const calculateWBondFee = (bondBaseAmt, baseAddress, dsService, dsBranchList = [], payments = []) => {
+    const fee = resolveWBondFee(bondBaseAmt, baseAddress, dsService, dsBranchList);
+    const paid = payments.find(row => row.PAY_KD === 'BFEE' && (row.PAY_ST === 'Y' || row.PAY_DT));
+    if (paid && (getNumber(paid.PAY_AMT) !== fee || getNumber(paid.PRE_PAY_AMT) !== fee)) {
+        throw new Error('납부 완료된 채권취급수수료는 변경할 수 없습니다.');
+    }
+    return fee;
+};
+
+const resolveWBondFee = (bondBaseAmt, baseAddress, dsService, dsBranchList) => {
+    if (bondBaseAmt <= 0) return 0;
+    const baseBank = resolveTreasuryBank(baseAddress, '사용본거지');
+    // 대전·세종의 채권연계 제외는 사용본거지에만 적용한다.
+    if (baseBank === '하나') return 0;
+
+    const companyId = String(dsService.COMPANY_ID).trim();
+    const branchId = String(dsService.BRANCH_ID ?? '').trim();
+    const branch = branchId && dsBranchList?.find(row =>
+        String(row.COMPANY_ID ?? '').trim() === companyId && String(row.BRANCH_ID ?? '').trim() === branchId
+    );
+    const branchBank = resolveTreasuryBank(branch?.ADDRESS, '전시장');
+    return branchBank === baseBank ? 600 : Math.floor(bondBaseAmt * 3 / 1000) + 600;
+};
+
 // 금액처리 파일의 TUSE/SBOND 상세값에서 서울, 그 외 지역 공채 할인율 가져옴.
 // DETAIL_NM 형식은 "서울할인율,기타지역할인율"로 처리함.
 const getBondSaleCodeRate = ({ dsNewCar = {}, codes = {} }) => {
@@ -889,7 +939,9 @@ const getMissingRequirements = ({ dsNewCar, codes, exemptionResult, bondPreExemp
 
 // 예상금액 결과가 현재 화면 입력값과 같은 기준으로 계산됐는지 비교할 key 생성함.
 // 채권/카드/감면/차량제원/번호판 정보가 바뀌면 재계산 필요 상태로 보이게 처리함.
-export const buildNewcarEstimateKey = ({ dsNewCar = {}, dsWorkCp = {} }) => [
+export const buildNewcarEstimateKey = ({ dsNewCar = {}, dsWorkCp = {}, dsService = {} }) => [
+    dsService.COMPANY_ID ?? '',
+    dsService.BRANCH_ID ?? '',
     dsNewCar.BUY_AMT ?? '',
     dsNewCar.STANDARD_AMT ?? '',
     dsNewCar.TAX_AMT ?? '',
@@ -946,10 +998,13 @@ export const buildNewcarEstimateKey = ({ dsNewCar = {}, dsWorkCp = {} }) => [
  */
 export const calculateNewcarEstimate = ({
     dsNewCar = {},
+    dsService = {},
+    dsBranchList = [],
     dsPaymentList = [],
     dsWorkCp = {},
     codes = {},
-    waGovtId
+    waGovtId,
+    applyEcoAcquisition = true
 }) => {
     const config = getConfig({ dsNewCar, codes });
     const paymentRows = buildPaymentRows(dsPaymentList);
@@ -972,46 +1027,34 @@ export const calculateNewcarEstimate = ({
         codes,
         grossAcqTax: baseAcqTax
     });
-    const exemptionResult = applyEcoAcqTaxExemption({
+    // 한성의 저공해감면 체크는 취득세 친환경 감면 적용 여부를 결정한다.
+    const exemptionResult = applyEcoAcquisition ? applyEcoAcqTaxExemption({
         dsNewCar,
         codes,
         grossAcqTax: baseAcqTax,
         targetExemptionResult,
         ecoEligibility
-    });
+    }) : targetExemptionResult;
     const acqTax = roundDown(Math.max(0, exemptionResult.acqTax));
     const acqReductionAmt = Math.max(0, exemptionResult.acqReductionAmt);
 
     // 2. 비과세·차종·지역·리스 사전면제를 먼저 적용하고, 남은 금액에 친환경 공채감면을 적용함.
     // BOND_RATE는 0~1이면 과세표준에 곱하는 비율, 1 이상이면 이미 계산된 정액으로 해석한다.
-    const bondArea = resolveBondArea(dsNewCar);
     const bondValue = getNumber(config.bondRate);
     const bondValueType = bondValue > 0 && bondValue < 1 ? 'RATE' : 'AMOUNT';
     const bondRate = bondValueType === 'RATE' ? bondValue : 0;
     const bondGrossAmt = Math.floor(
         bondValueType === 'RATE' ? taxableStandard * bondValue : bondValue
     );
-    const bondPreExemption = resolveBondPreExemption(dsNewCar, codes);
-    const bondReliefResult = bondPreExemption.exempt
-        ? {
-            area: bondArea,
-            electric: isElectricVehicle(dsNewCar),
-            limit: bondGrossAmt,
-            bondReductionAmt: bondGrossAmt,
-            bondBaseAmt: 0,
-            applied: true,
-            reason: bondPreExemption.reason
-        }
-        : resolveEcoBondRelief({ dsNewCar, bondGrossAmt, ecoEligibility });
-    const bondBaseAmt = roundBondPurchaseAmount(bondReliefResult.bondBaseAmt, bondArea);
+    const { bondPreExemption, bondReliefResult, bondBaseAmt } = resolveBondPurchase(dsNewCar, codes, bondGrossAmt, ecoEligibility);
     const bondDiscountRate = normalizePercent(config.bondDiscountRate);
     const bondDiscountAmt = Math.floor(bondBaseAmt * bondDiscountRate);
     // BUY(매입): 감면 후 채권 원금 전체를 납부한다.
     // SELL(매도/할인): 채권 원금은 REAL_ALOAN에 보관하고 할인액만 납부한다.
     const bond = dsNewCar.BOND_DC === 'BUY' ? bondBaseAmt : bondDiscountAmt;
-    const bondFee = Math.floor(
-        (bondBaseAmt * normalizePercent(config.bondFeeRate)) + getNumber(config.bondFeeBaseAmount)
-    );
+    const bondFee = String(dsService.COMPANY_ID ?? '').trim().startsWith('W')
+        ? calculateWBondFee(bondBaseAmt, dsNewCar.BASE_ADDRESS, dsService, dsBranchList, paymentRows)
+        : Math.floor(bondBaseAmt * normalizePercent(config.bondFeeRate) + getNumber(config.bondFeeBaseAmount));
 
     // 3. 기타 결제항목 계산함.
     // 현재 로그인 회사의 WORK_CD=010 서비스 설정값을 등록수수료로 사용함.
@@ -1039,7 +1082,19 @@ export const calculateNewcarEstimate = ({
     const inji = hasLoadedTaxInfo
         ? calculatedInji
         : getPaymentAmount(paymentRows, 'INJI', calculatedInji);
-    const tnum = resolveNumplateAmount(dsNewCar, paymentRows);
+
+    // 기존 번호판대 조회
+    const tnumRow = paymentRows.find(row => row.PAY_KD === 'TNUM');
+
+    // 예상금액 또는 실제금액이 있으면 기존 금액 유지
+    const keepTnum = getNumber(tnumRow?.PAY_AMT) > 0
+        || getNumber(tnumRow?.PRE_PAY_AMT) > 0;
+
+    // 총금액 계산에 사용할 번호판대
+    const tnum = keepTnum
+        ? getPaymentAmount(paymentRows, 'TNUM', 0)
+        : resolveNumplateAmount(dsNewCar, paymentRows);
+
     const unum = getPaymentAmount(paymentRows, 'UNUM', 0);
     const ureg = procedureRates.uregRate === null
         ? getPaymentAmount(paymentRows, 'UREG', 0)
@@ -1066,6 +1121,11 @@ export const calculateNewcarEstimate = ({
     // BOND row만 REAL_ALOAN에 공채 매입기준금액을 별도 보관한다.
     // 특히 SELL은 PAY_AMT=할인액, REAL_ALOAN=감면 후 채권 원금이므로 두 값을 바꾸면 안 된다.
     const updatedPaymentList = paymentRows.map(row => {
+        // 기존 번호판대가 있으면 예상금액과 실제금액 각각 유지
+        if (row.PAY_KD === 'TNUM' && keepTnum) {
+            return row;
+        }
+
         if (!Object.prototype.hasOwnProperty.call(calculatedAmounts, row.PAY_KD)) {
             return row;
         }
@@ -1095,7 +1155,7 @@ export const calculateNewcarEstimate = ({
 
     // 화면 표시와 상태 저장에 필요한 계산 결과 반환함.
     return {
-        key: buildNewcarEstimateKey({ dsNewCar, dsWorkCp }),
+        key: buildNewcarEstimateKey({ dsNewCar, dsWorkCp, dsService }),
         buyAmt: getNumber(dsNewCar.BUY_AMT),
         taxableStandard,
         acqRateField,
@@ -1110,7 +1170,7 @@ export const calculateNewcarEstimate = ({
         ntaxApplyCode: exemptionResult.ntaxApplyCode,
         exemptionMissingRequirements: exemptionResult.missingRequirements,
         electricVehicle: isElectricVehicle(dsNewCar),
-        bondArea,
+        bondArea: bondReliefResult.area,
         bondGb: dsNewCar.BOND_GB ?? '',
         bondDc: dsNewCar.BOND_DC ?? '',
         bondRate,

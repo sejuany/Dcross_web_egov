@@ -93,9 +93,9 @@
                 AND TS.PROC_ST = #{PROC_ST}
             </when>
             <otherwise>
-                AND TS.PROC_ST &lt;&gt; 'DEL'
+                AND TS.PROC_ST != 'DEL'
                 <if test="SANGSA_ID == null or SANGSA_ID == ''">
-                    AND TS.PROC_ST &lt;&gt; 'C_SAV'
+                    AND TS.PROC_ST != 'C_SAV'
                 </if>
             </otherwise>
         </choose>

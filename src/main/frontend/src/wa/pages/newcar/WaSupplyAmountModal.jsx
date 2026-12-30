@@ -83,7 +83,7 @@ const resolveUploadedEcoYn = (carName, carPackage, engine) => {
 export const calculateSupplyAmountRow = async (row, taxInfo, codes, applyWaStampRule = false, dataEdit = false) => {
     const detailResponse = await axios.get(`/api/newcar/detail/${encodeURIComponent(row.serviceId)}`);
     const detail = detailResponse.data?.data;
-    if (!detail?.dsNewCar) throw new Error('신규등록 상세정보가 없습니다.');
+    if (!detail?.dsNewCar || !detail.dsService?.COMPANY_ID) throw new Error('신규등록 상세정보가 없습니다.');
 
     const uploadedCarName = dataEdit
         ? String(row.after?.model ?? '').trim()
@@ -146,12 +146,16 @@ export const calculateSupplyAmountRow = async (row, taxInfo, codes, applyWaStamp
         BOND_SEARCH_CAR_GB: bondSearch.carGb,
         BOND_SEARCH_BASE_VALUE: bondSearch.baseValue
     };
+    const { COMPANY_ID: companyId, GOVT_ID: govtId } = detail.dsService || {};
+    const branchChanged = dataEdit && row.changedFields?.some(field => field === 'spaceGb' || field === 'spaceNm');
     const calculation = calculateNewcarEstimate({
         dsNewCar: calculatedNewCar,
+        dsService: branchChanged ? { ...detail.dsService, BRANCH_ID: row.branchId } : detail.dsService,
+        dsBranchList: detail.dsBranchList,
         dsPaymentList: detail.dsPaymentList || [],
         dsWorkCp: detail.dsWorkCp || {},
         codes,
-        waGovtId: applyWaStampRule ? detail.dsService?.GOVT_ID : undefined
+        waGovtId: applyWaStampRule || companyId === 'WB001' ? govtId : undefined
     });
 
     return {

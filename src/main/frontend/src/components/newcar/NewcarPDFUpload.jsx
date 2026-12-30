@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import ErpSection from '../common/ErpSection';
 import ErpField from '../common/ErpField';
@@ -56,10 +56,19 @@ const NewcarPDFUpload = ({ compact = false, onClose, onCompleted } = {}) => {
     const [rows, setRows] = useState([]);
     const [errors, setErrors] = useState([]);
     const [message, setMessage] = useState('');
+    const [imageUploadEnabled, setImageUploadEnabled] = useState(false);
+    useEffect(() => {
+        let active = true;
+        axios.get('/api/newcar/production-certificate-options').then(response => {
+            if (active) setImageUploadEnabled(response.data?.success === true && response.data?.data?.imageUploadEnabled === true);
+        }).catch(() => {});
+        return () => { active = false; };
+    }, []);
     const [extracting, setExtracting] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [registrationType, setRegistrationType] = useState('PERSONAL');
 
+    const fileTypeLabel = imageUploadEnabled ? '제작증' : 'PDF';
     const loading = extracting || submitting;
     const companyId = getCompanyId(user);
     const canUsePdfUpload = companyId.includes('WB');
@@ -83,6 +92,12 @@ const NewcarPDFUpload = ({ compact = false, onClose, onCompleted } = {}) => {
 
     const handleFileChange = (event) => {
         const selectedFiles = Array.from(event.target.files || []);
+        if (selectedFiles.some(file => !(imageUploadEnabled ? /\.(pdf|jpe?g|png)$/i : /\.pdf$/i).test(file.name)
+                || (!/\.pdf$/i.test(file.name) && file.size > 10 * 1024 * 1024))) {
+            event.target.value = ''; setFiles([]); setRows([]); setErrors([]);
+            setMessage(imageUploadEnabled ? '파일당 10MB 이내의 PDF, JPG 또는 PNG를 선택해 주세요.' : '파일당 10MB 이내의 PDF를 선택해 주세요.');
+            return;
+        }
         setFiles(selectedFiles);
         setRows([]);
         setErrors([]);
@@ -113,7 +128,7 @@ const NewcarPDFUpload = ({ compact = false, onClose, onCompleted } = {}) => {
         }
 
         if (!files.length) {
-            setMessage('PDF 파일을 선택해 주세요.');
+            setMessage(`${fileTypeLabel} 파일을 선택해 주세요.`);
             return;
         }
 
@@ -142,7 +157,7 @@ const NewcarPDFUpload = ({ compact = false, onClose, onCompleted } = {}) => {
                         row: index + 1,
                         fileName: file.name,
                         carIdNo: '',
-                        errors: [response.data?.message || 'PDF 추출에 실패했습니다.']
+                        errors: [response.data?.message || `${fileTypeLabel} 추출에 실패했습니다.`]
                     });
                     continue;
                 }
@@ -157,12 +172,12 @@ const NewcarPDFUpload = ({ compact = false, onClose, onCompleted } = {}) => {
             setErrors(extractErrors);
 
             if (extractErrors.length) {
-                setMessage('일부 PDF 추출에 실패했습니다. 오류 내용을 확인해 주세요.');
+                setMessage(`일부 ${fileTypeLabel} 추출에 실패했습니다. 오류 내용을 확인해 주세요.`);
             } else {
-                setMessage(`${extractedRows.length}건의 PDF 추출이 완료되었습니다. 결과 확인 후 신청해 주세요.`);
+                setMessage(`${extractedRows.length}건의 ${fileTypeLabel} 추출이 완료되었습니다. 결과 확인 후 신청해 주세요.`);
             }
         } catch (error) {
-            setMessage(error.response?.data?.message || 'PDF 추출 중 오류가 발생했습니다.');
+            setMessage(error.response?.data?.message || `${fileTypeLabel} 추출 중 오류가 발생했습니다.`);
         } finally {
             setExtracting(false);
         }
@@ -174,12 +189,12 @@ const NewcarPDFUpload = ({ compact = false, onClose, onCompleted } = {}) => {
         }
 
         if (!files.length) {
-            setMessage('PDF 파일을 선택해 주세요.');
+            setMessage(`${fileTypeLabel} 파일을 선택해 주세요.`);
             return;
         }
 
         if (!rows.length) {
-            setMessage('먼저 PDF 추출을 실행해 주세요.');
+            setMessage(`먼저 ${fileTypeLabel} 추출을 실행해 주세요.`);
             return;
         }
 
@@ -199,7 +214,7 @@ const NewcarPDFUpload = ({ compact = false, onClose, onCompleted } = {}) => {
             });
 
             if (!response.data?.success) {
-                setMessage(response.data?.message || 'PDF 업로드 신청에 실패했습니다.');
+                setMessage(response.data?.message || `${fileTypeLabel} 업로드 신청에 실패했습니다.`);
                 return;
             }
 
@@ -214,7 +229,7 @@ const NewcarPDFUpload = ({ compact = false, onClose, onCompleted } = {}) => {
                 setMessage('검증 오류가 있어 신규등록 저장을 중단했습니다. 오류 내용을 확인해 주세요.');
             }
         } catch (error) {
-            setMessage(error.response?.data?.message || 'PDF 업로드 신청 중 오류가 발생했습니다.');
+            setMessage(error.response?.data?.message || `${fileTypeLabel} 업로드 신청 중 오류가 발생했습니다.`);
         } finally {
             setSubmitting(false);
         }
@@ -250,7 +265,7 @@ const NewcarPDFUpload = ({ compact = false, onClose, onCompleted } = {}) => {
             </div>
 
             <div className="pdf-upload-content">
-                <ErpSection title="PDF 파일">
+                <ErpSection title={`${fileTypeLabel} 파일`}>
                     <div className="erp-row">
                         <ErpField label="구분" span={5}>
                             <div className="pdf-registration-type-control">
@@ -272,12 +287,12 @@ const NewcarPDFUpload = ({ compact = false, onClose, onCompleted } = {}) => {
                                 ))}
                             </div>
                         </ErpField>
-                        <ErpField label="제작증 PDF" span={7}>
+                        <ErpField label={imageUploadEnabled ? "제작증 파일" : "제작증 PDF"} span={7}>
                             <div className="pdf-file-control">
                                 <input
                                     ref={fileInputRef}
                                     type="file"
-                                    accept="application/pdf,.pdf"
+                                    accept={imageUploadEnabled ? "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png" : "application/pdf,.pdf"}
                                     multiple
                                     className="pdf-file-input"
                                     onChange={handleFileChange}
@@ -293,7 +308,7 @@ const NewcarPDFUpload = ({ compact = false, onClose, onCompleted } = {}) => {
                                     파일 선택
                                 </button>
                                 <button type="button" className="btn-erp sm pdf-action-button" onClick={handleExtract} disabled={loading || !canUsePdfUpload}>
-                                    {extracting ? '추출중' : 'PDF 추출'}
+                                    {extracting ? '추출중' : `${fileTypeLabel} 추출`}
                                 </button>
                                 <button type="button" className="btn-erp sm pdf-action-button primary" onClick={handleSubmit} disabled={loading || !canUsePdfUpload || !rows.length}>
                                     {submitting ? '신청중' : '신청'}

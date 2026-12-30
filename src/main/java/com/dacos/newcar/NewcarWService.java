@@ -4,12 +4,19 @@ import static com.dacos.newcar.NewcarWValidation.*;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -30,6 +37,11 @@ import com.dacos.common.ServiceAccessGuard.ServiceAction;
 @Service
 public class NewcarWService {
     private static final Set<String> EDITABLE_STATES = Set.of("INPUT", "SAV", "C_REQ", "C_SAV", "I_REQ", "I_SAV", "W_REQ", "RET", "DEL");
+    private static final Set<String> SUBMITTED_CERTIFICATE_STATES = Set.of("P_REQ", "PREND", "P_END");
+    private static final Set<String> BEFORE_REVIEW = Set.of("P_REQ", "PBEND", "PREND", "P_END");
+    private static final Set<String> REFUND_FIELDS = Set.of("RT_BANK_CD", "RETURN_NO", "RETURN_NM");
+    private static final Set<String> SUBMITTED_TAX_FIELDS = Set.of("GUBUN", "REG_NO", "NAME", "COMPANY_NM", "PHONE_NO",
+            "ADDR", "ADDR_DT", "POST_NO", "BUSINESS_TYPE", "INDUSTRY_TYPE", "MAIL1", "MAIL2");
     private static final String[] CAR_FIELDS = {"TASK_CD", "CARID_NO", "REGIST_DATE", "NUMPLATE_GB", "REG_GB", "REG_NO", "BIZ_NO", "OWNER_NM",
         "RATIO_NO", "MPHONE_NO", "TEL_NO", "ADDRESS", "ADDRESS_DT", "POST_NO", "BUBJUNG_CD", "ADDR_INFO", "BASE_ADDRESS", "BASE_ADDRESS_DT",
         "BASE_POST_NO", "BASE_BUBJUNG_CD", "ADDR_INFO2", "RT_ACC_NO", "RT_ACC_NM", "BASE_BRANCH_ID", "BUY_AMT", "NTAX_TRGET_CD",
@@ -40,9 +52,14 @@ public class NewcarWService {
     private static final String[] TAX_FIELDS = {"GUBUN", "ETC1", "REG_NO", "NAME", "COMPANY_NM", "PHONE_NO", "ADDR", "ADDR_DT", "POST_NO",
         "BUSINESS_TYPE", "INDUSTRY_TYPE", "MAIL1", "MAIL2"};
     private static final Set<String> PAYMENT_KINDS = Set.of("ACQ", "BFEE", "BOND", "FEE", "INJI", "SPARE", "STAMP", "TNUM", "UNUM", "UREG");
+    private static final Set<String> WB001_PLATE_TYPES = Set.of("F", "7", "FG");
+    private static final BigDecimal WB001_PLATE_FEE = BigDecimal.valueOf(38400);
     // WB001 예상금액 확인에는 세율 기준이 달라지는 리스구분(PROC_CD)도 포함한다.
     private static final String[] ESTIMATE_INPUTS = {"TASK_CD", "PROC_CD", "CARID_NO", "CAR_NM", "BASE_ADDRESS", "BUY_AMT", "NTAX_TRGET_CD",
-        "NTAX_TRGET_GR_CD", "NTAX_WHO", "BOND_DC", "CARD_YN", "NUMPLATE_GB"};
+        "NTAX_TRGET_GR_CD", "NTAX_WHO", "BOND_DC", "CARD_YN", "NUMPLATE_GB", "ECO_YN", "FOM_NM", "MADE_YY", "GETIN_NO"};
+    // 이 값들이 모두 같을 때만 같은 NST의 복수 행을 계산에 동일하게 사용할 수 있다.
+    private static final List<String> SPEC_CALCULATION_FIELDS = List.of("FOM_NM", "FUEL_CD", "CAR_CC", "CAR_KD", "CAR_KD_CD",
+            "GETIN_NO", "CAR_US_KD", "MULTI_PURPOSE_YN", "CARLENGTH", "CARWIDTH", "CARHEIGHT", "CARPAYLOAD", "CARWEIGHT");
     private final NewcarService legacy;
     private final NewcarPdfExtractService pdf;
     private final ServiceAccessGuard access;
@@ -57,16 +74,211 @@ public class NewcarWService {
         this.transaction = new TransactionTemplate(manager);
     }
 
-    public Map<String, Object> process(Map<String, Object> request, String action, MultipartFile file, UserDto user) {
-        requireCompany(user);
-        if (!Set.of("SAVE", "REQUEST", "DELETE").contains(action)) fail("처리 구분이 올바르지 않습니다.");
-        if ("WB002".equals(user.getCOMPANY_ID())) {
-            return transaction.execute(status -> saveWB002(request, action, file, user));
+    public String getLowPollutionKind(String nst, UserDto user) {
+        if (user == null || !"WB001".equals(user.getCOMPANY_ID())) {
+            throw new BusinessException("WB001 담당자만 사용할 수 있습니다.", 403);
         }
-        return transaction.execute(status -> save(request, action, file, user));
+        if (!nst.matches("[0-9]{6}")) fail("NST는 숫자 6자리로 입력해 주세요.");
+        return common.select(Map.of("NST", nst), "selectWb001LowPollutionKind");
     }
 
-    private Map<String, Object> save(Map<String, Object> request, String action, MultipartFile file, UserDto user) {
+    public Map<String, Object> getNstSpec(String nst, UserDto user) {
+        String kind = getLowPollutionKind(nst, user);
+        List<Map<String, Object>> candidates = findNstSpecCandidates(nst);
+        Map<String, Object> result = new HashMap<>();
+        boolean ambiguous = hasDifferentCalculationSpecs(candidates);
+        result.put("SPEC_AMBIGUOUS", ambiguous);
+        if (!candidates.isEmpty() && !ambiguous) {
+            result.put("CAR_NM", candidates.getFirst().get("CAR_NM"));
+            result.put("FUEL_CD", candidates.getFirst().get("FUEL_CD"));
+        }
+        result.put("LOW_POLLUTION_KD", kind);
+        return result;
+    }
+
+    public Map<String, Object> getEstimateNstSpec(String nst, String carName, String modelYear, String seats, UserDto user) {
+        if (!"WB001".equals(user.getCOMPANY_ID())) throw new BusinessException("WB001 담당자만 사용할 수 있습니다.", 403);
+        return resolveNstSpec(nst, carName, modelYear, seats);
+    }
+
+    private List<Map<String, Object>> findNstSpecCandidates(String nst) {
+        if (!nst.matches("[0-9]{6}")) fail("NST는 숫자 6자리로 입력해 주세요.");
+        return common.selectList(Map.of("NST", nst), "selectWb001NstSpecCandidates");
+    }
+
+    private boolean hasDifferentCalculationSpecs(List<Map<String, Object>> candidates) {
+        return candidates.stream().map(row -> SPEC_CALCULATION_FIELDS.stream()
+                .map(key -> text(row, key)).toList()).distinct().limit(2).count() > 1;
+    }
+
+    private Map<String, Object> resolveNstSpec(String nst, String carName, String modelYear, String seats) {
+        List<Map<String, Object>> candidates = findNstSpecCandidates(nst);
+        if (candidates.isEmpty()) throw new BusinessException("NST에 해당하는 차량제원이 없습니다.", 404);
+        if (candidates.size() > 1) {
+            String name = carName.replaceAll("\\s+", "");
+            List<Map<String, Object>> matchingNames = candidates.stream().filter(row ->
+                    text(row, "CAR_NM").replaceAll("\\s+", "").equalsIgnoreCase(name)).toList();
+            // 같은 NST 안에서 실제 일치하는 차명이 있을 때만 범위를 좁힌다.
+            if (!matchingNames.isEmpty()) candidates = matchingNames;
+            candidates = candidates.stream()
+                    .filter(row -> modelYear.isEmpty() || modelYear.equals(text(row, "MADE_YY")))
+                    .filter(row -> seats.isEmpty() || seats.equals(text(row, "GETIN_NO")))
+                    .toList();
+            if (candidates.isEmpty() || hasDifferentCalculationSpecs(candidates)) {
+                throw new BusinessException("같은 NST의 제원이 여러 건입니다. 차명, 연식, 승차정원을 확인해 주세요.", 409);
+            }
+        }
+        return candidates.getFirst();
+    }
+
+    public Map<String, Object> process(Map<String, Object> request, String action, MultipartFile file, UserDto user) {
+        requireCompany(user);
+        if (!Set.of("SAVE", "REQUEST", "DELETE", "CERTIFICATE", "SAVE_SUBMITTED").contains(action)) fail("처리 구분이 올바르지 않습니다.");
+        if ("SAVE_SUBMITTED".equals(action)) {
+            if (!"WB001".equals(user.getCOMPANY_ID())) throw new BusinessException("한성자동차 담당자만 사용할 수 있습니다.", 403);
+            if (file != null && !file.isEmpty()) fail("신청 후 정보 저장에는 제작증을 올릴 수 없습니다.");
+            return transaction.execute(status -> saveSubmittedDetails(request, user));
+        }
+        if ("CERTIFICATE".equals(action) && !"WB001".equals(user.getCOMPANY_ID())) {
+            throw new BusinessException("한성자동차 담당자만 사용할 수 있습니다.", 403);
+        }
+        Map<String, Object> certificateValues = null;
+        if (file != null && !file.isEmpty()) {
+            if ("DELETE".equals(action)) fail("삭제 요청에는 제작증을 올릴 수 없습니다.");
+            if ("WB001".equals(user.getCOMPANY_ID()) && !"CERTIFICATE".equals(action)
+                    && text(map(request, "dsService"), "SERVICE_ID").isEmpty()) {
+                validatePurchaseType(map(request, "dsNewCar"));
+            }
+            if (file.getSize() > 10 * 1024 * 1024) fail("제작증 PDF는 10MB 이내로 올려 주세요.");
+            // OCR 대기 중 DB 행 잠금을 유지하지 않는다. 권한·상태·차대번호 비교는 기존 트랜잭션에서 수행한다.
+            try { certificateValues = pdf.extractProductionCertificate(file); }
+            catch (IOException e) { throw new BusinessException("제작증 파일을 처리하지 못했습니다.", 400); }
+        }
+        Map<String, Object> extracted = certificateValues;
+        if ("CERTIFICATE".equals(action)) {
+            if (extracted == null) fail("제작증 파일을 선택해 주세요.");
+            String id = text(map(request, "dsService"), "SERVICE_ID");
+            boolean registrationToday = Boolean.TRUE.equals(
+                    transaction.execute(status -> saveSubmittedCertificate(id, user, extracted)));
+            // 제작증과 상태를 먼저 커밋한다. 입금 전(P_REQ) 건은 당일이어도 기존 상태를 유지한다.
+            if (registrationToday) legacy.requestHanseongRegistrationToday(id, user.getLOGIN_ID());
+            return Map.of("success", true, "data", Map.of("SERVICE_ID", id, "RESULT_CD", "0"));
+        }
+        if ("WB002".equals(user.getCOMPANY_ID())) {
+            return transaction.execute(status -> saveWB002(request, action, file, user, extracted));
+        }
+        return transaction.execute(status -> save(request, action, file, user, extracted));
+    }
+
+    private Map<String, Object> saveSubmittedDetails(Map<String, Object> request, UserDto user) {
+        if (!Set.of("SERVICE_ID", "CARP_MAIL", "refund", "dsTaxReceipt").containsAll(request.keySet())
+                || !(request.get("SERVICE_ID") instanceof String id) || id.isBlank() || request.size() < 2) {
+            throw new BusinessException("신청 후 수정할 수 있는 항목만 보내 주세요.", 400);
+        }
+        Map<String, Object> refund = submittedFields(request, "refund", REFUND_FIELDS);
+        Map<String, Object> tax = submittedFields(request, "dsTaxReceipt", SUBMITTED_TAX_FIELDS);
+        if (request.containsKey("CARP_MAIL") && !(request.get("CARP_MAIL") instanceof String)) fail("등록증 이메일을 확인해 주세요.");
+        access.requireAccess(user, id, ServiceAction.UPDATE_SERVICE);
+        Map<String, Object> params = new HashMap<>(Map.of("SERVICE_ID", id, "UPD_USER", user.getLOGIN_ID()));
+        // 입금 처리 및 신청 후 제작증 저장과 같은 순서로 차량 행, 서비스 행을 잠근다.
+        Map<String, Object> car = common.select(params, "selectWb001SubmittedDetailsForUpdate");
+        Map<String, Object> locked = common.select(params, "selectWNewcarServiceForUpdate");
+        if (car == null || locked == null || !"WB001".equals(text(locked, "COMPANY_ID"))) {
+            throw new BusinessException("접근할 수 없는 신청건입니다.", 403);
+        }
+        String proc = text(locked, "PROC_ST");
+        String judge = text(locked, "JUDGE_ST");
+        boolean beforeReview = BEFORE_REVIEW.contains(proc) && (judge.isEmpty() || BEFORE_REVIEW.contains(judge));
+        if (!beforeReview) {
+            throw new BusinessException("처리상태가 변경되어 해당 항목을 저장할 수 없습니다. 새로고침 후 확인해 주세요.", 409);
+        }
+        if (request.containsKey("CARP_MAIL")) {
+            if (!"Y".equals(text(car, "CARP_MAIL_YN"))) fail("등록증 이메일을 사용하는 지점만 수정할 수 있습니다.");
+            String mail = text(request, "CARP_MAIL");
+            validateRegistrationMail(mail, true);
+            params.put("CARP_MAIL", mail);
+        }
+        if (!refund.isEmpty()) {
+            if (!refund.keySet().equals(REFUND_FIELDS) || !text(refund, "RETURN_NO").matches("[0-9]+")
+                    || text(refund, "RT_BANK_CD").isEmpty() || text(refund, "RETURN_NM").isEmpty()) {
+                fail("환급은행·계좌번호·예금주를 확인해 주세요.");
+            }
+            params.putAll(refund);
+        }
+        if (!tax.isEmpty()) {
+            Map<String, Object> saved = common.select(params, "getTrTaxReceipt");
+            Map<String, Object> receipt = new HashMap<>(saved == null ? Map.of() : saved);
+            receipt.putAll(tax);
+            for (String key : List.of("REG_NO", "PHONE_NO")) receipt.put(key, text(receipt, key).replaceAll("\\D", ""));
+            clearCashTaxFields(receipt);
+            validateTaxReceipt(receipt);
+            legacy.replaceTaxReceipt(id, receipt);
+        }
+        if ((params.containsKey("CARP_MAIL") || !refund.isEmpty()) && common.update(params, "updateWb001SubmittedDetails") != 1) {
+            throw new BusinessException("신청 후 변경 정보를 저장하지 못했습니다.", 409);
+        }
+        return Map.of("success", true, "data", Map.of("SERVICE_ID", id, "RESULT_CD", "0"));
+    }
+
+    private static Map<String, Object> submittedFields(Map<String, Object> request, String name, Set<String> allowed) {
+        if (!request.containsKey(name)) return Map.of();
+        Map<String, Object> fields = map(request, name);
+        if (fields.isEmpty() || !allowed.containsAll(fields.keySet())
+                || fields.values().stream().anyMatch(value -> !(value instanceof String))) {
+            fail("신청 후 수정할 수 있는 항목만 보내 주세요.");
+        }
+        Map<String, Object> normalized = new HashMap<>();
+        fields.keySet().forEach(key -> normalized.put(key, text(fields, key)));
+        return normalized;
+    }
+
+    private static void clearCashTaxFields(Map<String, Object> tax) {
+        if ("CASH".equals(text(tax, "GUBUN"))) {
+            for (String key : List.of("NAME", "COMPANY_NM", "ADDR", "ADDR_DT", "POST_NO", "BUSINESS_TYPE", "INDUSTRY_TYPE", "MAIL1", "MAIL2")) tax.put(key, "");
+        }
+    }
+
+    private boolean saveSubmittedCertificate(String id, UserDto user, Map<String, Object> certificate) {
+        access.requireAccess(user, id, ServiceAction.UPDATE_SERVICE);
+        // 입금 패키지와 동일하게 차량 행을 먼저 잠근 뒤 최신 처리상태를 확인한다.
+        Map<String, Object> params = new HashMap<>(Map.of("SERVICE_ID", id, "UPD_USER", user.getLOGIN_ID()));
+        Map<String, Object> car = common.select(params, "selectWb001CertificateCarForUpdate");
+        Map<String, Object> locked = common.select(params, "selectWNewcarServiceForUpdate");
+        if (locked == null || !"WB001".equals(text(locked, "COMPANY_ID"))) {
+            throw new BusinessException("접근할 수 없는 신청건입니다.", 403);
+        }
+        String procSt = text(locked, "PROC_ST");
+        if (!SUBMITTED_CERTIFICATE_STATES.contains(procSt)) {
+            throw new BusinessException("현재 처리상태에서는 제작증을 반영할 수 없습니다.", 409);
+        }
+        String vin = text(certificate, "carIdNo").toUpperCase(java.util.Locale.ROOT);
+        if (car == null || !vin.matches("[A-Z0-9]{17}") || !vin.equals(text(car, "CARID_NO"))) {
+            fail("저장된 신청과 제작증의 차대번호가 다릅니다.");
+        }
+        validatePurchaseType(car);
+        List<Map<String, Object>> owners = rows(certificate.get("owners"));
+        if (owners.size() > 3) fail("소유자가 3명을 초과하는 제작증은 담당자에게 확인해 주세요.");
+        Map<String, Object> owner = owners.isEmpty() ? Map.of() : owners.get(0);
+        putNonBlank(params, "CAR_NM", certificate.get("carName"));
+        putNonBlank(params, "MADE_DT", certificate.get("manufactureDate"));
+        putNonBlank(params, "OWNER_NM", text(owner, "name").isEmpty() ? certificate.get("ownerName") : owner.get("name"));
+        String regNo = text(owner, "regNo").isEmpty() ? text(certificate, "ownerRegNo") : text(owner, "regNo");
+        putNonBlank(params, "REG_NO", regNo.replaceAll("[^0-9]", ""));
+        if (!("LEASE".equals(text(car, "TASK_CD")) && "I".equals(text(car, "PROC_CD")))) {
+            putNonBlank(params, "ADDRESS", text(owner, "address").isEmpty() ? certificate.get("ownerAddress") : owner.get("address"));
+            putNonBlank(params, "ADDRESS_DT", owner.get("addressDetail"));
+            putNonBlank(params, "POST_NO", owner.get("postNo"));
+        }
+        params.put("ADDRESS_CHANGED", params.containsKey("ADDRESS") && !text(params, "ADDRESS").equals(text(car, "ADDRESS")));
+        // 신청 이후에는 제작증 정보만 갱신하며 계좌와 결제정보는 기존 값을 사용한다.
+        if (common.update(params, "updateWb001SubmittedCertificate") != 1
+                || ("PREND".equals(procSt) && common.update(params, "promoteWb001CertificateReady") != 1)) {
+            throw new BusinessException("제작증 정보를 저장하지 못했습니다.", 409);
+        }
+        return !"P_REQ".equals(procSt) && "Y".equals(text(car, "REGISTRATION_TODAY"));
+    }
+
+    private Map<String, Object> save(Map<String, Object> request, String action, MultipartFile file, UserDto user, Map<String, Object> certificateValues) {
         String id = text(map(request, "dsService"), "SERVICE_ID");
         Map<String, Object> original;
         if (id.isEmpty()) {
@@ -91,11 +303,57 @@ public class NewcarWService {
                 Map.entry("STAMP_GB", "TOTAL"), Map.entry("NTAX_TRGET_GR_CD", "0"), Map.entry("NTAX_APPLC_CD", "0"), Map.entry("NTAX_WHO", "REPRE"));
             defaults.forEach(car::putIfAbsent);
         }
-        car = merge(car, map(request, "dsNewCar"), CAR_FIELDS);
+        Map<String, Object> suppliedCar = map(request, "dsNewCar");
+        car = merge(car, suppliedCar, CAR_FIELDS);
+        boolean saveLowPollutionKind = false;
         if (!"DELETE".equals(action)) {
             // 한성 구입 조건의 기존 TASK_CD/PROC_CD 조합만 반영한다. WB002 공통 허용 필드는 변경하지 않는다.
-            car = merge(car, map(request, "dsNewCar"), "PROC_CD");
+            car = merge(car, suppliedCar, "PROC_CD");
             validatePurchaseType(car);
+            // 기존 신청의 NST는 편집하기 전까지 유지한다. 편집한 값은 6자리 또는 빈칸만 받는다.
+            Object nst = suppliedCar.get("FOM_NM");
+            if (nst instanceof String value) {
+                String savedNst = text(car, "FOM_NM");
+                if (value.matches("[0-9]{6}")) {
+                    car.put("FOM_NM", value);
+                    // 화면에서 표시한 종류를 신뢰하지 않고 저장 시 현재 NST로 다시 조회한다.
+                    car.put("LOW_POLLUTION_KD", getLowPollutionKind(value, user));
+                    // 제작증이 없는 상태에서 NST로 채운 차명도 임시저장에 반영한다.
+                    if (certificateValues == null && (!value.equals(savedNst) || text(car, "CAR_NM").isEmpty())) {
+                        List<Map<String, Object>> candidates = findNstSpecCandidates(value);
+                        if (!candidates.isEmpty() && !hasDifferentCalculationSpecs(candidates)) {
+                            putNonBlank(car, "CAR_NM", candidates.getFirst().get("CAR_NM"));
+                        }
+                    }
+                    saveLowPollutionKind = true;
+                } else if (!value.equals(savedNst)) {
+                    if (!value.isEmpty()) fail("NST는 숫자 6자리로 입력해 주세요.");
+                    car.put("FOM_NM", "");
+                    car.put("LOW_POLLUTION_KD", null);
+                    saveLowPollutionKind = true;
+                }
+            } else if (nst != null) fail("NST는 문자로 입력해 주세요.");
+            if (suppliedCar.containsKey("ECO_YN")) {
+                String ecoYn = text(suppliedCar, "ECO_YN");
+                if (!Set.of("Y", "N").contains(ecoYn)) fail("저공해감면 여부를 확인해 주세요.");
+                car.put("ECO_YN", ecoYn);
+            }
+            if ("LEASE".equals(text(car, "TASK_CD"))) {
+                boolean userLease = "C".equals(text(car, "PROC_CD"));
+                String baseId = text(car, "BASE_BRANCH_ID");
+                // 일반 리스도 신청 시 새로 선택한 리스사가 해당 회사의 본점인지 확인한다.
+                if ((userLease || "REQUEST".equals(action)) && !baseId.isEmpty()
+                        && !baseId.equals(text(map(original, "dsNewCar"), "BASE_BRANCH_ID"))
+                        && rows(original.get("dsBaseList")).stream().noneMatch(row -> baseId.equals(text(row, "BASE_ID"))
+                                && text(row, "BASE_NM").contains("(본점)"))) {
+                    fail("리스사를 다시 선택해 주세요.");
+                }
+                if (userLease && suppliedCar.containsKey("IMSIGV_DT")) {
+                    String endDate = text(suppliedCar, "IMSIGV_DT");
+                    try { car.put("IMSIGV_DT", endDate.isEmpty() ? "" : LocalDate.parse(endDate)); }
+                    catch (DateTimeParseException e) { fail("리스 종료일을 확인해 주세요."); }
+                }
+            }
         }
         if (Set.of("06", "09", "12", "13", "15").contains(text(car, "NTAX_TRGET_CD"))) car.put("NTAX_TRGET_GR_CD", "D");
         car.put("CARID_NO", text(car, "CARID_NO").toUpperCase());
@@ -104,7 +362,7 @@ public class NewcarWService {
             Integer owned = common.select(Map.of("SERVICE_ID", id, "CAR_NO", selected, "CARID_NO", text(car, "CARID_NO")), "countWSelectedNumplate");
             if (id.isEmpty() || owned == null || owned != 1) fail("현재 신청에서 선택한 번호판이 아닙니다.");
         }
-        // DB의 관청 발급 저공해 정보·등록 정보·금액은 요청값으로 덮어쓰지 않는다.
+        // 관청 발급 번호·등록 정보·금액은 요청값으로 덮어쓰지 않는다.
         Map<String, Object> detach = merge(map(original, "dsCarNoDetach"), map(request, "dsCarNoDetach"), "CUSTOMER_NM", "HOLE_YN", "SEAL_YN");
         // 첨부서류 고객 링크는 기존 토큰을 유지하고, 처음 발송할 때만 저장한다.
         String token = text(map(request, "dsCarNoDetach"), "TOKEN");
@@ -126,11 +384,10 @@ public class NewcarWService {
             owner.putIfAbsent("SEQ", i);
             owners.add(owner);
         }
+        
         Map<String, Object> tax = merge(map(original, "dsTaxReceipt"), map(request, "dsTaxReceipt"), TAX_FIELDS);
         car.put("CARP_MAIL", text(car, "CARP_MAIL"));
-        if ("CASH".equals(text(tax, "GUBUN"))) {
-            for (String key : List.of("NAME", "COMPANY_NM", "ADDR", "ADDR_DT", "POST_NO", "BUSINESS_TYPE", "INDUSTRY_TYPE", "MAIL1", "MAIL2")) tax.put(key, "");
-        }
+        clearCashTaxFields(tax);
         if ("DELETE".equals(action)) {
             car = new HashMap<>(map(original, "dsNewCar"));
             detach = new HashMap<>(map(original, "dsCarNoDetach"));
@@ -146,26 +403,33 @@ public class NewcarWService {
             // 일반 리스 계약자 분리는 WB001에서만 켠다. WB002 저장 경로는 종전 검증을 사용한다.
             validate(service, car, detach, owners, tax, "REQUEST".equals(action), true, "Y".equals(text(branch, "CARP_POST_YN")), true);
         }
-        if ("REQUEST".equals(action) && !Set.of("F", "7", "FG").contains(text(car, "NUMPLATE_GB"))) fail("선택할 수 없는 번호판 종류입니다.");
+        if ("REQUEST".equals(action)) {
+            if (!WB001_PLATE_TYPES.contains(text(car, "NUMPLATE_GB"))) fail("선택할 수 없는 번호판 종류입니다.");
+            Set<String> required = NewcarWValidation.requiredAttachmentCodes(car, owners.getFirst());
+            if (!required.isEmpty()) {
+                if (id.isEmpty()) fail("먼저 저장한 후 필수 첨부서류와 서명을 완료해 주세요.");
+                for (Map<String, Object> fileInfo : attach.getAttachFiles(id, null, user)) {
+                    required.remove(text(fileInfo, "CODE"));
+                }
+                if (!required.isEmpty()) fail("신청 전에 필수 첨부서류와 전자서명을 확인해 주세요.");
+            }
+        }
 
-        if (file != null && !file.isEmpty()) {
-            if ("DELETE".equals(action)) fail("삭제 요청에는 제작증을 올릴 수 없습니다.");
-            if (file.getSize() > 10 * 1024 * 1024) fail("제작증 PDF는 10MB 이내로 올려 주세요.");
-            try {
-                Map<String, Object> extracted = pdf.extractProductionCertificate(file);
-                if (!text(car, "CARID_NO").equals(text(extracted, "carIdNo").toUpperCase())) fail("현재 신청과 제작증의 차대번호가 다릅니다.");
-                String originalVin = text(map(original, "dsNewCar"), "CARID_NO");
-                if (!originalVin.isEmpty() && !originalVin.equals(text(car, "CARID_NO"))) fail("저장된 신청과 제작증의 차대번호가 다릅니다.");
-                putNonBlank(car, "CAR_NM", extracted.get("carName"));
-                putNonBlank(car, "MADE_DT", extracted.get("manufactureDate"));
-            } catch (IOException e) { throw new BusinessException("제작증 파일을 처리하지 못했습니다.", 400); }
+        if (certificateValues != null) {
+            if (!text(car, "CARID_NO").equals(text(certificateValues, "carIdNo").toUpperCase())) fail("현재 신청과 제작증의 차대번호가 다릅니다.");
+            String originalVin = text(map(original, "dsNewCar"), "CARID_NO");
+            if (!originalVin.isEmpty() && !originalVin.equals(text(car, "CARID_NO"))) fail("저장된 신청과 제작증의 차대번호가 다릅니다.");
+            putNonBlank(car, "CAR_NM", certificateValues.get("carName"));
+            putNonBlank(car, "MADE_DT", certificateValues.get("manufactureDate"));
         }
 
         Map<String, Object> estimate = map(request, "dsEstimate");
-        boolean hasVehicleInfo = !"DELETE".equals(action) && ((file != null && !file.isEmpty()) || !estimate.isEmpty());
-        if (hasVehicleInfo) {
-            Map<String, Object> spec = legacy.getCarSpec(user.getCOMPANY_ID(), text(car, "CAR_NM"));
-            for (String name : List.of("CAR_NM", "MADE_YY", "CAR_CC", "GETIN_NO", "CAR_KD", "CAR_KD_CD", "FM_NM", "FUEL_CD", "COLOR_GB", "SPMNNO", "ECO_YN", "LOW_POLLUTION_YN")) {
+        boolean hasVehicleInfo = !"DELETE".equals(action) && (certificateValues != null || !estimate.isEmpty());
+        if (hasVehicleInfo && !estimate.isEmpty()) {
+            // 신청의 FOM_NM에는 NST를 유지하고, 계산에 쓸 제원은 같은 NST 후보 안에서 확정한다.
+            Map<String, Object> spec = resolveNstSpec(text(car, "FOM_NM"), text(suppliedCar, "CAR_NM"),
+                    text(suppliedCar, "MADE_YY"), text(suppliedCar, "GETIN_NO"));
+            for (String name : List.of("CAR_NM", "MADE_YY", "CAR_CC", "GETIN_NO", "CAR_KD", "CAR_KD_CD", "FM_NM", "FUEL_CD", "COLOR_GB", "SPMNNO", "LOW_POLLUTION_YN")) {
                 putNonBlank(car, name, spec.get(name));
             }
             car.put("VH_TY_CD", "Y".equalsIgnoreCase(text(spec, "MULTI_PURPOSE_YN")) ? "3" : "");
@@ -196,19 +460,30 @@ public class NewcarWService {
         }
         Map<String, Object> response = legacy.processNewCar(saveData, user);
         Map<String, Object> result = successfulResult(response);
+        if (saveLowPollutionKind) {
+            Map<String, Object> eco = new HashMap<>();
+            eco.put("SERVICE_ID", result.get("SERVICE_ID"));
+            eco.put("LOW_POLLUTION_KD", car.get("LOW_POLLUTION_KD"));
+            // 미해당으로 바뀐 건의 기존 종류도 지워야 하므로 NULL을 그대로 저장한다.
+            if (common.update(eco, "updateWb001LowPollutionKind") != 1) {
+                throw new BusinessException("저공해발급 종류를 저장하지 못했습니다.", 409);
+            }
+        }
         if (hasVehicleInfo && common.update(merge(car, Map.of("SERVICE_ID", result.get("SERVICE_ID")), "SERVICE_ID"), "updateWCarSpec") != 1) {
             throw new BusinessException("제작증 차량정보를 저장하지 못했습니다.", 409);
         }
         if (stagedRequest) {
             service.put("SERVICE_ID", result.get("SERVICE_ID"));
+            // 임시저장일과 달라도 번호 미선택 재안내는 실제 신청일을 기준으로 한다.
+            service.put("REQUEST_DT", LocalDate.now(ZoneId.of("Asia/Seoul")).toString());
             response = legacy.processNewCar(data, user);
             successfulResult(response);
         }
         return response;
     }
-
+    
     // WB002 전용 저장·신청: 예상금액 계산과 차량제원 조회를 요구하지 않는다.
-    private Map<String, Object> saveWB002(Map<String, Object> request, String action, MultipartFile file, UserDto user) {
+    private Map<String, Object> saveWB002(Map<String, Object> request, String action, MultipartFile file, UserDto user, Map<String, Object> certificateValues) {
         String id = text(map(request, "dsService"), "SERVICE_ID");
         Map<String, Object> original;
         if (id.isEmpty()) {
@@ -281,17 +556,12 @@ public class NewcarWService {
             service.put("JUDGE_ST", "DEL");
         }
 
-        if (file != null && !file.isEmpty()) {
-            if ("DELETE".equals(action)) fail("삭제 요청에는 제작증을 올릴 수 없습니다.");
-            if (file.getSize() > 10 * 1024 * 1024) fail("제작증 PDF는 10MB 이내로 올려 주세요.");
-            try {
-                Map<String, Object> extracted = pdf.extractProductionCertificate(file);
-                if (!text(car, "CARID_NO").equals(text(extracted, "carIdNo").toUpperCase())) fail("현재 신청과 제작증의 차대번호가 다릅니다.");
-                String originalVin = text(map(original, "dsNewCar"), "CARID_NO");
-                if (!originalVin.isEmpty() && !originalVin.equals(text(car, "CARID_NO"))) fail("저장된 신청과 제작증의 차대번호가 다릅니다.");
-                putNonBlank(car, "CAR_NM", extracted.get("carName"));
-                putNonBlank(car, "MADE_DT", extracted.get("manufactureDate"));
-            } catch (IOException e) { throw new BusinessException("제작증 파일을 처리하지 못했습니다.", 400); }
+        if (certificateValues != null) {
+            if (!text(car, "CARID_NO").equals(text(certificateValues, "carIdNo").toUpperCase())) fail("현재 신청과 제작증의 차대번호가 다릅니다.");
+            String originalVin = text(map(original, "dsNewCar"), "CARID_NO");
+            if (!originalVin.isEmpty() && !originalVin.equals(text(car, "CARID_NO"))) fail("저장된 신청과 제작증의 차대번호가 다릅니다.");
+            putNonBlank(car, "CAR_NM", certificateValues.get("carName"));
+            putNonBlank(car, "MADE_DT", certificateValues.get("manufactureDate"));
         }
 
         List<Map<String, Object>> payments = rows(original.get("dsPaymentList"));
@@ -381,6 +651,7 @@ public class NewcarWService {
         List<Map<String, Object>> payments = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         BigDecimal total = BigDecimal.ZERO;
+        BigDecimal bondBase = BigDecimal.ZERO;
         for (Object value : (List<?>) incoming) {
             if (!(value instanceof Map<?, ?>)) fail("예상 결제정보를 확인해 주세요.");
             @SuppressWarnings("unchecked") Map<String, Object> row = (Map<String, Object>) value;
@@ -393,9 +664,13 @@ public class NewcarWService {
             if (!seen.add(kind)) fail("예상 결제항목을 확인해 주세요.");
             BigDecimal amount = estimateAmount(row, "PAY_AMT");
             if (amount.compareTo(estimateAmount(row, "PRE_PAY_AMT")) != 0) fail("예상 결제금액이 일치하지 않습니다.");
-            if (("Y".equals(text(saved, "PAY_ST")) || !text(saved, "PAY_DT").isEmpty())
+            boolean alreadyPaid = "Y".equals(text(saved, "PAY_ST")) || !text(saved, "PAY_DT").isEmpty();
+            if (alreadyPaid
                     && (amount.compareTo(number(saved, "PAY_AMT")) != 0 || ("BOND".equals(kind)
                         && estimateAmount(row, "REAL_ALOAN").compareTo(number(saved, "REAL_ALOAN")) != 0))) fail("납부 완료된 결제정보는 변경할 수 없습니다.");
+            // 한성의 미납 번호판대는 선택된 종류와 관계없이 일괄 요금을 검증한다.
+            if ("TNUM".equals(kind) && !alreadyPaid && WB001_PLATE_TYPES.contains(text(car, "NUMPLATE_GB"))
+                    && amount.compareTo(WB001_PLATE_FEE) != 0) fail("번호판대가 변경되었습니다. 예상금액을 다시 계산해 주세요.");
             if ("FEE".equals(kind)) {
                 Map<String, Object> fee = workCp.containsKey("FEE") ? workCp : saved;
                 if (!fee.isEmpty() && amount.compareTo(number(fee, workCp.containsKey("FEE") ? "FEE" : "PAY_AMT")) != 0) fail("등록수수료가 서버 기준값과 다릅니다.");
@@ -403,7 +678,11 @@ public class NewcarWService {
             Map<String, Object> payment = new HashMap<>(saved);
             payment.put("PAY_KD", kind); payment.put("PRE_PAY_AMT", amount); payment.put("PAY_AMT", amount);
             payment.putIfAbsent("PAY_OP", "Y"); payment.putIfAbsent("PAY_ST", "N");
-            if ("BOND".equals(kind)) { payment.put("REAL_ALOAN", estimateAmount(row, "REAL_ALOAN")); car.put("BOND_AMT", amount); }
+            if ("BOND".equals(kind)) {
+                bondBase = estimateAmount(row, "REAL_ALOAN");
+                payment.put("REAL_ALOAN", bondBase);
+                car.put("BOND_AMT", amount);
+            }
             payments.add(payment);
             if (!("ACQ".equals(kind) && "Y".equals(text(car, "CARD_YN")))) total = total.add(amount);
         }
@@ -413,8 +692,45 @@ public class NewcarWService {
         if (!Set.of("0", "11").contains(applyCode)) fail("비과세 적용구분을 확인해 주세요.");
         car.put("NTAX_APPLC_CD", applyCode); car.put("STANDARD_AMT", number(car, "BUY_AMT"));
         car.put("PREREG_AMT", total); car.put("TOTAL_AMT", total);
+        appendEstimateMemo(car, estimate, bondBase, total);
         return payments;
     }
+
+    // 저장할 결제금액으로 메모를 만들고 직전과 동일한 계산은 다시 추가하지 않는다.
+    private static void appendEstimateMemo(Map<String, Object> car, Map<String, Object> estimate,
+            BigDecimal bondBase, BigDecimal total) {
+        BigDecimal paid = number(car, "BOND_AMT");
+        String bondText;
+        if (bondBase.signum() == 0 && paid.signum() == 0) {
+            bondText = "채권 면제 0원";
+        } else if ("BUY".equals(text(car, "BOND_DC"))) {
+            bondText = String.format(Locale.KOREA, "채권 매입 %,d원", paid.toBigInteger());
+        } else {
+            bondText = String.format(Locale.KOREA, "채권 매도 %,d원 → %,d원",
+                    bondBase.toBigInteger(), paid.toBigInteger());
+            if (estimate.get("BOND_DISCOUNT_RATE") instanceof Number) {
+                BigDecimal rate = number(estimate, "BOND_DISCOUNT_RATE");
+                if (rate.signum() >= 0 && rate.compareTo(BigDecimal.ONE) <= 0
+                        && bondBase.multiply(rate).setScale(0, RoundingMode.DOWN).compareTo(paid) == 0) {
+                    bondText = String.format(Locale.KOREA, "채권 매도 %,d원 × %s%% = %,d원",
+                            bondBase.toBigInteger(), rate.movePointRight(2).stripTrailingZeros().toPlainString(),
+                            paid.toBigInteger());
+                }
+            }
+        }
+        String detail = String.format(Locale.KOREA, " / 공급가액 %,d원 / %s / 입금액 %,d원",
+                number(car, "BUY_AMT").toBigInteger(), bondText, total.toBigInteger());
+        String memo = car.get("MEMO_TX") instanceof String existing ? existing : "";
+        String prefix = "[금액계산] ";
+        int last = memo.lastIndexOf("\n" + prefix);
+        String lastCalculation = last >= 0 ? memo.substring(last + 1) : memo;
+        if (lastCalculation.startsWith(prefix) && lastCalculation.lines().findFirst().orElse("").endsWith(detail)) {
+            return;
+        }
+        String timestamp = LocalDateTime.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.ofPattern("MM-dd HH:mm"));
+        car.put("MEMO_TX", (memo.isBlank() ? "" : memo + "\n") + prefix + timestamp + detail);
+    }
+
     static List<Map<String, Object>> applyWB002Charges(Map<String, Object> car,
             List<Map<String, Object>> original, Map<String, Object> workCp) {
         String address = text(car, "BASE_ADDRESS");

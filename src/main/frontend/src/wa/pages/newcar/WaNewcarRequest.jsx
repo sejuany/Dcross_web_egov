@@ -110,11 +110,14 @@ const COMPANY_DEFAULT = {
 // 회사별 번호판 비용
 const COMPANY_NUMPLATE_PRICE = {
 
-    WA001: {
-        DEFAULT: 28000,
-        NOT: 0,
-        '': 0,
-    },
+	WA001: {
+	    DEFAULT: 0,
+	    'NOT': 0,
+	    '': 0,
+	    '7': 38400,
+	    'F': 38400
+	},
+	
 };
 
 const isEmptyRequiredValue = (value) => (
@@ -342,16 +345,16 @@ const paymentColumnDefs = [
 const getNumplateAmount = (companyId, numplateGb) => {
 
     const companyPrice = COMPANY_NUMPLATE_PRICE[companyId];
-	
-	// 지정되지 않은 경우 29000원
+
+    // 지정되지 않은 경우 38400원
     if (!companyPrice) {
-        return 29000;
+        return 38400;
     }
 
     return Number(
         companyPrice[numplateGb]
         ?? companyPrice.DEFAULT
-        ?? 29000
+        ?? 38400
     );
 };
 
@@ -367,12 +370,26 @@ const getNumplateResult = (companyId, newCar, paymentList) => {
 	    newCar.NUMPLATE_GB
 	);
 
-    const dsPaymentList = paymentList.map(item =>
-        item.PAY_KD === 'TNUM'
-            ? { ...item, PRE_PAY_AMT: numplateAmt, PAY_AMT: numplateAmt }
-            : item
-    );
+	const dsPaymentList = paymentList.map(item => {
 
+	    if (item.PAY_KD !== 'TNUM') {
+	        return item;
+	    }
+
+	    // 폴스타 기존 번호판대 유지
+	    if (companyId === 'WA001'
+	        && (Number(item.PAY_AMT) > 0
+	            || Number(item.PRE_PAY_AMT) > 0)) {
+	        return item;
+	    }
+
+	    return {
+	        ...item,
+	        PRE_PAY_AMT: numplateAmt,
+	        PAY_AMT: numplateAmt
+	    };
+	});
+	
     return {
         dsNewCar: {
             ...newCar,

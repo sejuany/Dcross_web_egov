@@ -842,6 +842,170 @@ select:disabled {
     display: block;
 }
 
+/* 회원가입 영업팀 검색 팝업. 공통 여백 초기화 이후에도 화면 중앙에 놓는다. */
+.sangsa-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: 760px;
+    height: fit-content;
+    max-width: calc(100% - 40px);
+    max-height: calc(100% - 32px);
+    box-sizing: border-box;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: #fff;
+    color: #142a44;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.25);
+}
+
+.sangsa-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.45);
+}
+
+.sangsa-modal-header {
+    padding: 16px 20px;
+    background: var(--primary-blue, #1c3553);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.sangsa-modal-header h4 {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.sangsa-modal-header button {
+    background: transparent;
+    border: none;
+    color: #fff;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.sangsa-modal-body {
+    padding: 20px;
+}
+
+.sangsa-search-top-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 15px;
+}
+
+.sangsa-branch-select {
+    width: min(180px, 30%);
+    min-width: 0;
+    border: 1px solid #cbd5e0;
+    border-radius: 4px;
+    padding: 10px 12px;
+    background: #fff;
+}
+
+.sangsa-branch-select:focus {
+    border-color: var(--primary-blue, #1c3553);
+}
+
+.sangsa-search-input {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid #cbd5e0;
+    border-radius: 4px;
+    padding: 10px 12px;
+    background: #fff;
+}
+
+.sangsa-search-input:focus {
+    border-color: var(--primary-blue, #1c3553);
+}
+
+.btn-sangsa-search {
+    background: var(--primary-blue, #1c3553);
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    padding: 10px 16px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.btn-sangsa-search:hover {
+    filter: brightness(0.95);
+}
+
+.btn-sangsa-select,
+.sangsa-modal-footer button {
+    background: var(--primary-blue, #1c3553);
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    padding: 9px 16px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.btn-sangsa-select:disabled {
+    background: #a0aec0;
+    cursor: not-allowed;
+    filter: none;
+}
+
+.sangsa-list-box {
+    border: 1px solid #e2e8f0;
+    max-height: 320px;
+    overflow-y: auto;
+    margin-bottom: 14px;
+}
+
+.sangsa-empty {
+    padding: 30px;
+    text-align: center;
+    color: #718096;
+    background: #f8fafc;
+}
+
+.sangsa-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.sangsa-table th,
+.sangsa-table td {
+    border-bottom: 1px solid #e2e8f0;
+    padding: 13px 10px;
+    font-size: 0.95rem;
+    text-align: center;
+    vertical-align: middle;
+}
+
+.sangsa-table th {
+    background: #f8fafc;
+    color: #2d3748;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    font-weight: 800;
+}
+
+.sangsa-name-cell {
+    text-align: center;
+    font-weight: 600;
+}
+
+.sangsa-modal-footer {
+    padding: 14px 20px;
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+    text-align: right;
+}
+
 /* 가입완료 화면 */
 .sign-complete-page {
     position: fixed;

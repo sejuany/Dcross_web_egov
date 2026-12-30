@@ -16,6 +16,7 @@ import NumberPlateModal from './NumPlateSelectModal'; // 번호판 모달
 import AddressSearchModal from '../common/AddressSearchModal';  // 주소검색 모달
 import NewCarReceiptModal from './NewCarReceiptModal';	// 영수증 모달
 import BondReceiptModal from './BondReceiptModal';		// 채권 인쇄 모달
+import { calculateWBondFee, resolveBondPurchase } from '../../wa/pages/newcar/newcarAmountCalculator';
 
 // Style
 import './NewcarRequest.css';
@@ -167,7 +168,7 @@ const NewcarRequest = () => {
 	// 주소 모달창
 	const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
 	// 예상금액 모달창
-	const [isEstimateModalOpen, setIsEstimateModalOpen] = useState(false);
+	const [estimatePreview, setEstimatePreview] = useState(null);
 	// 주소검색 대상
 	const [addressTarget, setAddressTarget] = useState(null);
 	// 2번째 공동소유자 체크박스
@@ -507,7 +508,7 @@ const NewcarRequest = () => {
 	    }
 		
 		setEstimateMode('SAVE'); // 조회 후 저장
-	    setIsEstimateModalOpen(true);
+	    setEstimatePreview(getEstimateResult());
 	};
 	
 	// 등록
@@ -536,7 +537,18 @@ const NewcarRequest = () => {
 	    const acqTax = Math.floor((buyAmt * 0.07) / 10) * 10;
 		const bondAmt = Math.floor((buyAmt * 0.2) / 10) * 10; // 채권매입액
 	    const bond = Math.floor((buyAmt * 0.2 * 0.1) / 10) * 10;  // 채권할인금액 - 20%가 대형 최고금액(0.2), 채권할인금액 10% 적용(0.1)
-	    const bondFee = Math.floor(((bondAmt * 0.003) + 600) / 10) * 10;
+	    let bondFee;
+	    if (String(dsService.COMPANY_ID ?? '').trim().startsWith('W')) {
+	        try {
+	            const { bondBaseAmt } = resolveBondPurchase(dsNewCar, codes, bondAmt);
+	            bondFee = calculateWBondFee(bondBaseAmt, dsNewCar.BASE_ADDRESS, dsService, dsBranchList, dsPaymentList);
+	        } catch (error) {
+	            gf.alert(error.message);
+	            return null;
+	        }
+	    } else {
+	        bondFee = bondAmt > 0 ? Math.floor(((bondAmt * 0.003) + 600) / 10) * 10 : 0;
+	    }
 		
 		const fee = Number(dsPaymentList.find(item => item.PAY_KD === 'FEE')?.PAY_AMT ?? 27500);
 		const stamp = Number(dsPaymentList.find(item => item.PAY_KD === 'STAMP')?.PAY_AMT ?? 2500);
@@ -595,13 +607,9 @@ const NewcarRequest = () => {
 	const calculatePreregAmount = async () => {
 
 		// 모달 닫기
-		setIsEstimateModalOpen(false);
+		setEstimatePreview(null);
 		
-		// 예상금액 계산
-		const {
-		    updatedNewCar,
-		    updatedPaymentList
-		} = getEstimateResult();
+		const { updatedNewCar, updatedPaymentList } = estimatePreview;
 		
 		// 화면 상태 반영
 		setDsNewCar(updatedNewCar);
@@ -650,7 +658,7 @@ const NewcarRequest = () => {
 			} 
 			
 			setEstimateMode('REQ');
-		    setIsEstimateModalOpen(true);
+		    setEstimatePreview(getEstimateResult());
 		    return;
 		}
 		
@@ -735,12 +743,10 @@ const NewcarRequest = () => {
 		
 		// 'CA'만 신청시 예상금액 모달 표시
 		if(isCaMember) {
-			setIsEstimateModalOpen(false);
-
-			const {
-			    updatedNewCar,
-			    updatedPaymentList
-			} = getEstimateResult();
+			const estimate = estimatePreview ?? getEstimateResult();
+			if (!estimate) return;
+			setEstimatePreview(null);
+			const { updatedNewCar, updatedPaymentList } = estimate;
 
 			// React 화면 상태에 반영
 			setDsNewCar(updatedNewCar);
@@ -2552,8 +2558,7 @@ const NewcarRequest = () => {
 			/>
 
 			{/* 예상금액 확인 모달창 */}
-			{isEstimateModalOpen && (() => {
-				const estimate = getEstimateResult();
+			{estimatePreview && (() => {
 				
 				const {
 				    buyAmt,
@@ -2565,7 +2570,7 @@ const NewcarRequest = () => {
 				    inji,
 				    isCardPay,
 				    totalAmt
-				} = estimate;
+				} = estimatePreview;
 				
 				return (
 					<div className="estimate-modal-overlay">
@@ -2577,7 +2582,7 @@ const NewcarRequest = () => {
 									type="button"
 									className="estimate-modal-close-btn"
 									onClick={() => {
-									    setIsEstimateModalOpen(false);
+									    setEstimatePreview(null);
 									}}
 								>
 									✕
@@ -2655,7 +2660,7 @@ const NewcarRequest = () => {
 									type="button"
 									className="btn-erp light"
 									onClick={() => {
-									    setIsEstimateModalOpen(false);
+									    setEstimatePreview(null);
 									}}
 								>
 									닫기

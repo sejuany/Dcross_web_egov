@@ -143,11 +143,14 @@
                 WHEN TN.TASK_CD = 'LEASE' AND TN.PROC_CD = 'C' THEN CD.CUSTOMER_NM
             END AS LEASE_CUSTOMER_NM,
             TN.CARD_YN,
-            CASE WHEN NVL(TN.NTAX_TRGET_CD, '00') &lt;&gt; '00' THEN 'Y' ELSE 'N' END AS NTAX_YN,
+            CASE WHEN NVL(TN.NTAX_TRGET_CD, '00') != '00' THEN 'Y' ELSE 'N' END AS NTAX_YN,
             TN.LOW_POLLUTION_KD,
             TN.LOW_POLLUTION_NO,
             <!-- INSTALL_DT는 배송 예정일이므로 실제 발송 처리일과 구분한다. -->
             TO_CHAR(CD.SEND_YN_DT, 'YYYY-MM-DD') AS SEND_YN_DT,
+            <!-- 삼천리 배송일자와 입력일자. 기존 발송일·신청일 응답은 유지한다. -->
+            TO_CHAR(CD.INSTALL_DT, 'YYYY-MM-DD') AS INSTALL_DT,
+            TO_CHAR(TS.INS_DATE, 'YYYY-MM-DD') AS INS_DATE,
             TN.TASK_CD AS ATTACH_TASK_CD,
             TN.REG_GB AS ATTACH_REG_GB,
             TN.RATIO_NO AS ATTACH_RATIO_NO,
@@ -300,7 +303,7 @@
 				</choose>
 			</when>
 			<otherwise>
-                AND TS.PROC_ST &lt;&gt; 'DEL'
+                AND TS.PROC_ST != 'DEL'
 			</otherwise>
 		</choose>
 
@@ -361,9 +364,23 @@
 
 		<!-- 담당자명 LIKE 검색 -->
 		<if test="USER_NM != null and USER_NM != ''">
-            AND (TMD.MEMBER_NM LIKE '%' || #{USER_NM} || '%'
-                OR TN.GOVT_TX LIKE '%' || #{USER_NM} || '%')
+            <choose>
+                <!-- 삼천리 SC명 검색에 관청 메모가 섞이지 않게 한다. -->
+                <when test="AUTH_COMPANY_ID == 'WB002'">
+                    AND TMD.MEMBER_NM LIKE '%' || #{USER_NM} || '%'
+                </when>
+                <otherwise>
+                    AND (TMD.MEMBER_NM LIKE '%' || #{USER_NM} || '%'
+                        OR TN.GOVT_TX LIKE '%' || #{USER_NM} || '%')
+                </otherwise>
+            </choose>
 		</if>
+
+        <!-- 로그인 업체가 삼천리일 때만 그리드와 같은 기준으로 감면 Y/N을 검색한다. -->
+        <if test="AUTH_COMPANY_ID == 'WB002'">
+            <if test='NTAX_YN == "Y"'>AND NVL(TN.NTAX_TRGET_CD, '00') &lt;&gt; '00'</if>
+            <if test='NTAX_YN == "N"'>AND NVL(TN.NTAX_TRGET_CD, '00') = '00'</if>
+        </if>
 
 		<!-- 가상계좌 LIKE 검색 -->
 		<if test="VBANK_NO != null and VBANK_NO != ''">
@@ -372,7 +389,7 @@
 
 		<!-- 기타 구분: 비과세 대상 -->
 		<if test="ETC_GB_GU == 'NTAX_TRGET_CD_YN'">
-            AND TN.NTAX_TRGET_CD &lt;&gt; '00'
+            AND TN.NTAX_TRGET_CD != '00'
 		</if>
 
 		<!-- 미열람 조건 -->
@@ -389,6 +406,124 @@
 
         ORDER BY TS.REQUEST_DT DESC
 	</select>
+
+    <!-- 한성 목록에서만 성명과 상태의 의미를 화면 설계에 맞춘다. -->
+    <select id="getWb001NewCarList" parameterType="com.dacos.newcar.dto.NewcarSearchRequest" resultType="java.util.Map">
+        SELECT W.*,
+               CASE WHEN W.ATTACH_TASK_CD = 'NORML' AND TRIM(W.JOINT_OWNER_NM) IS NOT NULL
+                    THEN 'Y' ELSE 'N' END AS JOINT_OWNER_YN
+        FROM (
+            SELECT TS.SERVICE_ID, TS.PROC_ST, TS.LINK_ID, TS.RETURN_TX,
+                   TO_CHAR(TN.REGIST_DATE, 'YYYYMMDD') AS REGIST_DATE,
+                   TB.BRANCH_NM, TMD.MEMBER_NM,
+                   CASE WHEN TN.TASK_CD = 'LEASE' AND TN.PROC_CD = 'I' THEN TOI.DEBTOR_NM
+                        ELSE TN.OWNER_NM END AS OWNER_NM,
+                   CASE WHEN TN.TASK_CD = 'LEASE' AND TN.PROC_CD = 'I' THEN TN.OWNER_NM
+                        WHEN TN.TASK_CD = 'LEASE' AND TN.PROC_CD = 'C' THEN LB.BASE_NM END AS LEASE_COMPANY_NM,
+                   <!-- SEQ=0은 일반 리스의 계약자다. 공동소유자는 한 셀에 모아 접수 행이 늘어나지 않게 한다. -->
+                   CASE WHEN TN.TASK_CD = 'LEASE' AND TN.PROC_CD = 'I' THEN NULL
+                        ELSE (SELECT LISTAGG(O.DEBTOR_NM, ', ') WITHIN GROUP (ORDER BY O.SEQ)
+                                FROM TR_OWNERINFO O
+                               WHERE O.SERVICE_ID = TS.SERVICE_ID
+                                 AND O.DEBTOR_RATIO &gt; 0) END AS JOINT_OWNER_NM,
+                   CASE (CASE WHEN TN.TASK_CD = 'LEASE' AND TN.PROC_CD = 'I' THEN TOI.DEBTOR_GB
+                              ELSE TN.REG_GB END)
+                       WHEN 'B' THEN '법인' WHEN 'C' THEN '법인'
+                       WHEN 'R' THEN '개인' WHEN 'F' THEN '개인'
+                   END AS OWNER_TYPE,
+                   NVL(TN.CAR_NO, TN.REQ_CAR_NO) AS R_CAR_NO, TN.CARID_NO, TN.NUMPLATE_GB,
+                   CASE WHEN NVL(TN.NTAX_TRGET_CD, '00') &lt;&gt; '00' THEN 'Y' ELSE 'N' END AS NTAX_YN,
+                   TN.CARD_YN, TN.LOW_POLLUTION_KD, TN.LOW_POLLUTION_NO,
+                   TO_CHAR(TS.INS_DATE, 'YYYY-MM-DD') AS INS_DATE,
+                   TO_CHAR(TN.PAY_DT, 'YYYY-MM-DD') AS PAY_DT,
+                   TO_CHAR(CD.SEND_YN_DT, 'YYYY-MM-DD') AS SEND_YN_DT,
+                   TO_CHAR(TS.JUDGE_DT, 'YYYY-MM-DD') AS JUDGE_DT,
+                   CASE
+                       WHEN TS.PROC_ST IN ('C_REQ', 'SAV', 'W_REQ') THEN '저장'
+                       WHEN TS.PROC_ST IN ('B_REQ', 'P_REQ') THEN '등록비입금 요청'
+                       <!-- 한성은 입금 확인과 등록준비 완료를 처리상태 코드로 구분한다. -->
+                       WHEN TS.PROC_ST = 'PREND' THEN '제작증 미업로드'
+                       WHEN TS.PROC_ST = 'P_END' THEN '등록준비 완료'
+                       WHEN TS.PROC_ST = 'S_REQ' THEN '등록 중'
+                       WHEN TS.PROC_ST = 'S_END' THEN '등록 완료'
+                       WHEN TS.PROC_ST = 'D_PAQ' OR PC.CODE_NM = '채권납부요청' THEN '채권 처리중(등록완료)'
+                       WHEN TS.PROC_ST = 'J_REQ' OR PC.CODE_NM = '지방세요청' THEN '지방세 처리중(등록완료)'
+                       WHEN TS.PROC_ST = 'END' THEN '처리 완료'
+                       ELSE NVL(PC.CODE_NM, TS.PROC_ST)
+                   END AS STATUS_LABEL,
+                   TN.TASK_CD AS ATTACH_TASK_CD, TN.REG_GB AS ATTACH_REG_GB,
+                   TN.RATIO_NO AS ATTACH_RATIO_NO, TN.NTAX_TRGET_CD AS ATTACH_NTAX_TRGET_CD,
+                   TN.NTAX_TRGET_GR_CD AS ATTACH_NTAX_TRGET_GR_CD, TN.NTAX_WHO AS ATTACH_NTAX_WHO,
+                   (SELECT LISTAGG(SUBSTR(AF.ATCHSVRFILE_NM, LENGTH(AF.SERVICE_ID) + 2,
+                                          INSTR(AF.ATCHSVRFILE_NM, '.', -1) - LENGTH(AF.SERVICE_ID) - 2), '|')
+                           WITHIN GROUP (ORDER BY AF.SEQ)
+                      FROM TR_ATTACH_FILE AF
+                     WHERE AF.SERVICE_ID = TS.SERVICE_ID
+                       AND SUBSTR(AF.ATCHSVRFILE_NM, 1, LENGTH(AF.SERVICE_ID) + 1) = AF.SERVICE_ID || '_'
+                       AND INSTR(AF.ATCHSVRFILE_NM, '.', -1) &gt; LENGTH(AF.SERVICE_ID) + 1) AS ATTACH_CODES
+              FROM TR_SERVICE TS
+              JOIN TR_NEWCAR TN ON TN.SERVICE_ID = TS.SERVICE_ID
+              LEFT JOIN TR_CARNO_DETACH CD ON CD.SERVICE_ID = TS.SERVICE_ID
+              LEFT JOIN TM_MEMBER_DT TMD ON TMD.MEMBER_ID = TS.MEMBER_ID
+              LEFT JOIN TM_BRANCH TB ON TB.COMPANY_ID = TS.COMPANY_ID AND TB.BRANCH_ID = TS.BRANCH_ID
+              LEFT JOIN TR_OWNERINFO TOI ON TOI.SERVICE_ID = TS.SERVICE_ID AND TOI.SEQ = 0
+              LEFT JOIN TM_COMPANY_BASE LB ON LB.COMPANY_ID = TS.COMPANY_ID AND LB.BASE_ID = TN.BASE_BRANCH_ID
+                                         AND LB.BASE_NM &lt;&gt; '직접입력'
+              LEFT JOIN (
+                  SELECT CODE_ID, MAX(CODE_NM) AS CODE_NM
+                    FROM TM_CODE
+                   WHERE GROUP_ID = 'PR_ST' AND USE_YN = 'Y'
+                     AND TO_CHAR(SYSDATE, 'YYYYMMDD') BETWEEN START_DT AND END_DT
+                   GROUP BY CODE_ID
+              ) PC ON PC.CODE_ID = TS.PROC_ST
+             WHERE TS.COMPANY_ID = 'WB001'
+               AND TS.WORK_CD = '010'
+               AND TS.PROC_ST NOT IN ('INPUT', 'DEL')
+               <include refid="serviceListAccessScope"/>
+               <if test="START_DT != null and START_DT != '' and END_DT != null and END_DT != ''">
+                   AND
+                   <choose>
+                       <when test="DATE_CD == 'JUDGE_DATE'">TS.JUDGE_DT</when>
+                       <when test="DATE_CD == 'REQUEST_DATE'">TS.REQUEST_DT</when>
+                       <otherwise>TN.REGIST_DATE</otherwise>
+                   </choose>
+                   BETWEEN TO_DATE(#{START_DT}, 'YYYYMMDD') AND TO_DATE(#{END_DT} || '235959', 'YYYYMMDDHH24MISS')
+               </if>
+               <if test="BRANCH_ID != null and BRANCH_ID != ''">
+                   AND TS.BRANCH_ID = #{BRANCH_ID}
+               </if>
+               <if test="LINK_ID != null and LINK_ID != ''">
+                   AND UPPER(TS.LINK_ID) LIKE '%' || UPPER(#{LINK_ID}) || '%'
+               </if>
+               <if test="CAR_NO != null and CAR_NO != ''">
+                   AND (UPPER(NVL(TN.CAR_NO, TN.REQ_CAR_NO)) LIKE '%' || UPPER(#{CAR_NO}) || '%'
+                        OR UPPER(TN.CARID_NO) LIKE '%' || UPPER(#{CAR_NO}) || '%')
+               </if>
+               <choose>
+                   <when test="NUM_PROC_ST == 'BEFORE'">AND NVL(CD.SEND_YN, 'N') &lt;&gt; 'Y'</when>
+                   <when test="NUM_PROC_ST == 'DELIVERY'">AND CD.SEND_YN = 'Y'</when>
+               </choose>
+        ) W
+        <where>
+            <!-- 성명은 그리드에 표시한 사람의 이름으로 검색한다. -->
+            <if test="CUSTOMER_NM != null and CUSTOMER_NM != ''">
+                AND UPPER(W.OWNER_NM) LIKE '%' || UPPER(#{CUSTOMER_NM}) || '%'
+            </if>
+            <if test="STATUS_LABEL != null and STATUS_LABEL != ''">
+                AND W.STATUS_LABEL = #{STATUS_LABEL}
+            </if>
+        </where>
+        ORDER BY W.REGIST_DATE ASC NULLS LAST,
+                 CASE W.STATUS_LABEL
+                     WHEN '저장' THEN 1 WHEN '등록비입금 요청' THEN 2
+                     WHEN '제작증 미업로드' THEN 3 WHEN '등록준비 완료' THEN 4
+                     WHEN '등록 중' THEN 5 WHEN '등록 완료' THEN 6
+                     WHEN '채권 처리중(등록완료)' THEN 7 WHEN '지방세 처리중(등록완료)' THEN 8
+                     WHEN '처리 완료' THEN 9 ELSE 10
+                 END,
+                 CASE WHEN REGEXP_LIKE(W.LINK_ID, '^[0-9]+$') THEN TO_NUMBER(W.LINK_ID) END NULLS LAST,
+                 UPPER(W.LINK_ID), W.SERVICE_ID
+    </select>
 
     <select id="getInitialSearchTeams" resultType="java.util.Map">
         SELECT CODE_ID, CODE_NM
@@ -450,7 +585,7 @@
             CASE TN.CARD_YN WHEN 'Y' THEN 'Y' ELSE '' END AS CARD_YN,
             NVL(TN.CARD_PAY_YN, 'N') AS CARD_PAY_YN,
             CASE
-                WHEN NVL(TN.NTAX_TRGET_CD, '00') &lt;&gt; '00' THEN 'Y'
+                WHEN NVL(TN.NTAX_TRGET_CD, '00') != '00' THEN 'Y'
                 ELSE ''
             END AS NTAX_YN,
             TN.INSURER_YN AS INSURER_YN,
@@ -482,7 +617,7 @@
              LEFT JOIN TM_BRANCH TB ON TB.COMPANY_ID = TS.COMPANY_ID AND TB.BRANCH_ID = TS.BRANCH_ID
 			 LEFT JOIN TR_OWNERINFO TOI ON TOI.SERVICE_ID = TS.SERVICE_ID
         WHERE TS.WORK_CD = '010'
-          AND TS.PROC_ST &lt;&gt; 'DEL'
+          AND TS.PROC_ST != 'DEL'
 		  AND TOI.SEQ = 0
 		<include refid="serviceListAccessScope"/>
         <choose>
@@ -555,7 +690,7 @@
                 </when>
                 <when test="PROC_ST == 'SAV'">
                     AND TS.PROC_ST IN ('INPUT', 'SAV')
-                    AND NVL(TN.DIRECT_YN, 'N') &lt;&gt; 'Y'
+                    AND NVL(TN.DIRECT_YN, 'N') != 'Y'
                 </when>
                 <when test="PROC_ST == 'W_REQ'">
                     AND TS.PROC_ST = 'W_REQ'
@@ -672,7 +807,7 @@
              LEFT JOIN TR_OWNERINFO TOI
                     ON TOI.SERVICE_ID = TN.SERVICE_ID
                    AND TOI.SEQ = 0
-                   AND (TN.TASK_CD IS NULL OR TN.TASK_CD &lt;&gt; 'LEASE')
+                   AND (TN.TASK_CD IS NULL OR TN.TASK_CD != 'LEASE')
              LEFT JOIN TR_TAX_RECEIPT TTR
                     ON TTR.SERVICE_ID = TN.SERVICE_ID
         WHERE TN.SERVICE_ID IN
@@ -704,6 +839,8 @@
             BD_SERVICE_ID, NTAX_TRGET_CD, INS_USER, INS_DATE, UPD_USER, UPD_DATE,
             RATIO_NO, MADE_DT, MADE_YY, CAR_CC, GETIN_NO, COLOR_GB, CAR_NM, CAR_PACKAGE, ECO_YN, CAR_KD, CAR_KD_CD,
             FM_NM, FUEL_CD, BUY_AMT, NTAX_WHO, NTAX_TRGET_GR_CD, NTAX_APPLC_CD, STAMP_GB,
+            CASE WHEN EXISTS (SELECT 1 FROM TR_SERVICE TS WHERE TS.SERVICE_ID = TR_NEWCAR.SERVICE_ID AND TS.COMPANY_ID = 'WB001')
+                 THEN FOM_NM END AS FOM_NM,
             INJI_NO, PREREG_AMT, NEWCAR_REG_DT, BOND_AMT, BOND_BANK_CD, BOND_BANK_NO, BOND_LINK_YN,
             STANDARD_AMT, MEMO_TX, RT_BANK_CD, RT_ACC_NO, RT_ACC_NM, RT_AMT,
             PKG_COMMON.FN_DECRYPT(CARP_ADDRESS)         AS CARP_ADDRESS,
@@ -1210,6 +1347,7 @@
 		    CARP_ADDRESS_DT, CARP_POST_NO, VH_TY_CD, INSURER_CD, INSURER_SDT, INSURER_EDT,
 		    ADDR_INFO, ADDR_INFO2, LOW_POLLUTION_YN, CONTRACTOR_NM, CONTRACTOR_DT, CARD_YN, REGIST_DATE,
 			RETURN_NO, RETURN_NM, DIRECT_YN, CARP_MAIL, DSC_LIST
+			<if test="FOM_NM != null and COMPANY_ID == 'WB001'">, FOM_NM</if>
 		)
 		VALUES (
 		    #{SERVICE_ID}, #{WORK_CD}, #{PROC_CD}, #{TASK_CD}, #{BOND_YN},
@@ -1231,6 +1369,7 @@
 		    PKG_COMMON.FN_ENCRYPT(#{CARP_ADDRESS_DT}), #{CARP_POST_NO}, #{VH_TY_CD}, #{INSURER_CD}, #{INSURER_SDT}, #{INSURER_EDT},
 		    PKG_COMMON.FN_ENCRYPT(#{ADDR_INFO}), PKG_COMMON.FN_ENCRYPT(#{ADDR_INFO2}), #{LOW_POLLUTION_YN}, #{CONTRACTOR_NM}, #{CONTRACTOR_DT}, #{CARD_YN}, #{REGIST_DATE},
 			#{RETURN_NO}, #{RETURN_NM}, #{DIRECT_YN}, #{CARP_MAIL}, #{DSC_LIST,jdbcType=VARCHAR}
+			<if test="FOM_NM != null and COMPANY_ID == 'WB001'">, #{FOM_NM,jdbcType=VARCHAR}</if>
 		)
 	</insert>
 
@@ -1352,6 +1491,9 @@
 			<if test="CAR_NM != null">
 	            CAR_NM = #{CAR_NM},
 			</if>
+			<if test="FOM_NM != null and COMPANY_ID == 'WB001'">
+			    FOM_NM = #{FOM_NM,jdbcType=VARCHAR},
+			</if>
 			<if test="CAR_PACKAGE != null">
 	            CAR_PACKAGE = #{CAR_PACKAGE},
 			</if>
@@ -1427,7 +1569,7 @@
 			<if test="CAR_NO != null">
 	            CAR_NO = #{CAR_NO},
 			</if>
-			<if test="IMSIGV_DT != null and IMSIGV_DT != ''">
+			<if test="IMSIGV_DT != null and ((COMPANY_ID == 'WB001' and TASK_CD == 'LEASE' and PROC_CD == &quot;C&quot;) or IMSIGV_DT != '')">
 	            IMSIGV_DT = #{IMSIGV_DT},
 			</if>
 			<if test="IMSIGV_CD != null and IMSIGV_CD != ''">
@@ -1778,6 +1920,45 @@
 	       AND SEQ = #{SEQ}
 	</delete>	
 
+    <!-- 금액계산과 신청에서 같은 한성 NST의 제원만 비교한다. -->
+    <select id="selectWb001NstSpecCandidates" parameterType="map" resultType="map">
+        SELECT CS.*, '1' AS VHCTY_ASORT_CODE
+          FROM TR_CAR_SPEC CS
+         WHERE CS.MAKER = 'MERCEDES-BENZ'
+           AND CS.FM_NM = #{NST}
+           AND CS.CAR_NM IS NOT NULL
+         ORDER BY CS.MADE_YY DESC NULLS LAST, CS.CAR_NM, CS.GETIN_NO NULLS LAST
+    </select>
+
+    <!-- 최신 배출가스 인증의 종류가 일치하는 경우에만 반영한다. -->
+    <select id="selectWb001LowPollutionKind" parameterType="map" resultType="string">
+        SELECT CASE
+                   WHEN COUNT(LOWPOLLUTION_KD) = COUNT(*)
+                    AND COUNT(DISTINCT LOWPOLLUTION_KD) = 1
+                    AND MIN(LOWPOLLUTION_KD) IN ('1', '2', '3')
+                   THEN MIN(LOWPOLLUTION_KD)
+               END AS LOW_POLLUTION_KD
+          FROM (
+              SELECT LOWPOLLUTION_KD,
+                     DENSE_RANK() OVER (ORDER BY EMISSION_CERT_DATE DESC) AS CERT_RANK
+                FROM TM_ECO_STICKER
+               WHERE REPLACE(VEHICLE_MODEL, ' ', '') = #{NST}
+                 AND EMISSION_CERT_DATE IS NOT NULL
+          )
+         WHERE CERT_RANK = 1
+    </select>
+
+    <update id="updateWb001LowPollutionKind" parameterType="map">
+        UPDATE TR_NEWCAR
+           SET LOW_POLLUTION_KD = #{LOW_POLLUTION_KD,jdbcType=VARCHAR}
+         WHERE SERVICE_ID = #{SERVICE_ID}
+           AND EXISTS (
+               SELECT 1 FROM TR_SERVICE
+                WHERE SERVICE_ID = #{SERVICE_ID}
+                  AND COMPANY_ID = 'WB001'
+           )
+    </update>
+
     <select id="countWSelectedNumplate" parameterType="map" resultType="int">
         SELECT COUNT(*) FROM TM_NUMPLATE_LIST
          WHERE CAR_NO = #{CAR_NO}
@@ -1805,7 +1986,80 @@
         </set>
          WHERE SERVICE_ID = #{SERVICE_ID}
     </update>
+    <select id="selectWb001CertificateCarForUpdate" parameterType="map" resultType="map">
+        SELECT CARID_NO, TASK_CD, PROC_CD, PKG_COMMON.FN_DECRYPT(ADDRESS) AS ADDRESS,
+               CASE WHEN TRUNC(REGIST_DATE) = TRUNC(SYSDATE) THEN 'Y' ELSE 'N' END AS REGISTRATION_TODAY
+          FROM TR_NEWCAR
+         WHERE SERVICE_ID = #{SERVICE_ID}
+           FOR UPDATE
+    </select>
+
+    <update id="updateWb001SubmittedCertificate" parameterType="map">
+        UPDATE TR_NEWCAR
+        <set>
+            <if test="MADE_DT != null">MADE_DT = #{MADE_DT},</if>
+            <if test="CAR_NM != null">CAR_NM = #{CAR_NM},</if>
+            <if test="OWNER_NM != null">OWNER_NM = #{OWNER_NM},</if>
+            <if test="REG_NO != null">REG_NO = PKG_COMMON.FN_ENCRYPT(#{REG_NO}),</if>
+            <if test="ADDRESS != null">ADDRESS = PKG_COMMON.FN_ENCRYPT(#{ADDRESS}),</if>
+            <if test="ADDRESS_DT != null or ADDRESS_CHANGED">
+                ADDRESS_DT = PKG_COMMON.FN_ENCRYPT(#{ADDRESS_DT,jdbcType=VARCHAR}),
+            </if>
+            <if test="POST_NO != null or ADDRESS_CHANGED">POST_NO = #{POST_NO,jdbcType=VARCHAR},</if>
+            <if test="ADDRESS_CHANGED">BUBJUNG_CD = NULL, ADDR_INFO = NULL,</if>
+            UPD_USER = #{UPD_USER},
+            UPD_DATE = SYSDATE
+        </set>
+         WHERE SERVICE_ID = #{SERVICE_ID}
+    </update>
+
+    <update id="promoteWb001CertificateReady" parameterType="map">
+        UPDATE TR_SERVICE
+           SET PROC_ST = 'P_END', JUDGE_ST = 'P_END', UPD_USER = #{UPD_USER}, UPD_DATE = SYSDATE
+         WHERE SERVICE_ID = #{SERVICE_ID}
+           AND COMPANY_ID = 'WB001'
+           AND PROC_ST = 'PREND'
+    </update>
+
+    <!-- 당일 준비 완료를 한 번만 처리해 업로드와 오전 스케줄이 중복 발송하지 않게 한다. -->
+    <update id="requestWb001RegistrationToday" parameterType="map">
+        UPDATE TR_SERVICE S
+           SET PROC_ST = 'S_REQ', JUDGE_ST = 'S_REQ', UPD_USER = #{UPD_USER}, UPD_DATE = SYSDATE
+         WHERE S.SERVICE_ID = #{SERVICE_ID}
+           AND S.COMPANY_ID = 'WB001'
+           AND S.PROC_ST IN ('P_END', 'S_WAIT')
+           AND EXISTS (
+               SELECT 1 FROM TR_NEWCAR N
+                WHERE N.SERVICE_ID = S.SERVICE_ID
+                  AND TRUNC(N.REGIST_DATE) = TRUNC(SYSDATE)
+           )
+    </update>
+
     <!-- 상태 확인과 저장·요청 사이에 다른 처리가 개입하지 않도록 접수 행을 잠근다. -->
+    <select id="selectWb001SubmittedDetailsForUpdate" parameterType="map" resultType="map">
+        SELECT TN.SERVICE_ID,
+               CASE WHEN EXISTS (
+                   SELECT 1 FROM TM_BRANCH TB
+                    WHERE TB.COMPANY_ID = TS.COMPANY_ID AND TB.BRANCH_ID = TS.BRANCH_ID
+                      AND TB.CARP_MAIL_YN = 'Y'
+               ) THEN 'Y' ELSE 'N' END AS CARP_MAIL_YN
+          FROM TR_NEWCAR TN JOIN TR_SERVICE TS ON TS.SERVICE_ID = TN.SERVICE_ID
+         WHERE TN.SERVICE_ID = #{SERVICE_ID} AND TS.COMPANY_ID = 'WB001' AND TS.WORK_CD = '010'
+           FOR UPDATE OF TN.SERVICE_ID
+    </select>
+
+    <update id="updateWb001SubmittedDetails" parameterType="map">
+        UPDATE TR_NEWCAR
+        <set>
+            <if test="CARP_MAIL != null">CARP_MAIL = #{CARP_MAIL,jdbcType=VARCHAR},</if>
+            <if test="RT_BANK_CD != null">
+                RT_BANK_CD = #{RT_BANK_CD}, RETURN_NO = #{RETURN_NO}, RETURN_NM = #{RETURN_NM},
+            </if>
+            UPD_USER = #{UPD_USER}, UPD_DATE = SYSDATE
+        </set>
+         WHERE SERVICE_ID = #{SERVICE_ID}
+    </update>
+
     <select id="selectWNewcarServiceForUpdate" parameterType="map" resultType="map">
         SELECT COMPANY_ID, BRANCH_ID, SANGSA_ID, MEMBER_ID, PROC_ST, JUDGE_ST
           FROM TR_SERVICE

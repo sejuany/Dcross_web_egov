@@ -127,7 +127,7 @@ public class NumplateSelectionService {
         String registDate = Objects.toString(mNewCar.get("REGIST_DATE"), "");
 
         // 신청 후 번호판 선택 대상 업체 확인
-        boolean postNumplateCompany = isPostNumplateCompany(companyId);
+        boolean postNumplateCompany = "WB001".equals(companyId) || isPostNumplateCompany(companyId);
 
         if (!postNumplateCompany) {
             logger.info(
@@ -137,8 +137,8 @@ public class NumplateSelectionService {
             return;
         }
 
-        // 문자 발송은 등록예정일 기준 D-1까지 허용한다.
-        boolean selectPeriod = isNumplateSelectPeriod(registDate, 1);
+        // 한성 최초 안내는 등록 당일까지, 나머지는 기존대로 전날까지 허용한다.
+        boolean selectPeriod = isNumplateSelectPeriod(registDate, "WB001".equals(companyId) ? 0 : 1);
 
         Map<String, Object> alert = "WA001".equals(companyId)
                 ? newcarMapper.selectNewcarApplicationNumplateAlert(serviceId) : null;
@@ -384,7 +384,9 @@ public class NumplateSelectionService {
 	        sms.put("SUBJECT", "번호 선택 안내");
 	        sms.put("PAY_HP_NO", phoneNo);
 
-	        sms.put("TEXT", buildNumplateSelectionSmsText(orderNo, carIdNo, url, null));
+	        sms.put("TEXT", "WB001".equals(mService.get("COMPANY_ID"))
+	                ? buildHanseongNumplateSelectionSmsText(serviceId, orderNo, carIdNo, url, null)
+	                : buildNumplateSelectionSmsText(orderNo, carIdNo, url, null));
 
 	        // 기존 토큰을 재사용해도 문자 발송 대상의 조회 기회와 재배정 이력을 갱신한다.
 	        if (common.update(tokenParam, "resetNumplateSelectionForReminder") != 1
@@ -422,6 +424,44 @@ public class NumplateSelectionService {
 						+ "- 반드시 차대번호로 가입 (차량번호 가입 불가)\r\n"
 						+ "- 차대번호에는 영문 I, O, Q가 사용되지 않습니다.\r\n\r\n" : "")
 				+ "문의사항은 1844-0801(내선 1)로 연락해 주세요.";
+	}
+
+	public String buildHanseongNumplateSelectionSmsText(String serviceId, String commissionNo, String carIdNo,
+	        String url, LocalDate reminderRegistrationDay) {
+	    String scPhone = Objects.toString(common.select(Map.of("SERVICE_ID", serviceId),
+	            "selectHanseongNumplateSpecialistPhone"), "").trim()
+	            .replaceFirst("^(\\d{3})(\\d{3,4})(\\d{4})$", "$1-$2-$3");
+	    return "안녕하세요. 벤츠(한성자동차) 차량번호 선택을 위한 링크를 "
+	            + (reminderRegistrationDay == null ? "" : "다시 ") + "안내해 드립니다.\r\n\r\n"
+	            + "커미션번호 : " + commissionNo + "\r\n"
+	            + "차대번호 : " + carIdNo + "\r\n"
+	            + url + "\r\n\r\n"
+	            + "오늘 중으로 위 링크에 접속하셔서 번호를 선택해 주세요.\r\n\r\n"
+	            + "※ 번호 조회 후 5분 내로 선택을 완료해 주세요. (시간 초과 시 재선택 불가)\r\n\r\n"
+	            + "■ 등록 전 아래 항목이 완료되어야 원활한 등록이 가능합니다.\r\n"
+	            + "등록비용 납부\r\n번호 선택\r\n보험가입\r\n\r\n"
+	            + (reminderRegistrationDay == null ? "" : "■ 자동차보험 가입 안내\r\n"
+	                    + "- 가입 필수 기한 : " + reminderRegistrationDay.minusDays(3) + " 까지\r\n"
+	                    + "- 보험 시작일 : " + reminderRegistrationDay.minusDays(1) + " 부터 ~\r\n"
+	                    + "- 반드시 차대번호로 가입 (차량번호 가입 불가)\r\n"
+	                    + "- 차대번호에는 영문 I, O, Q가 사용되지 않습니다.\r\n\r\n")
+	            + "※ 본 메시지는 자동 발송되는 발신전용 메시지입니다. 문의사항이 있으신 고객님은 담당 SC에게 문의 부탁 드립니다."
+	            + (scPhone.isEmpty() ? "" : "\r\n\r\n담당 SC : " + scPhone);
+	}
+
+	// 한성 재안내 이력과 문자 큐 등록을 함께 커밋해 같은 신청 건의 중복 발송을 막는다.
+	@Transactional
+	public int sendHanseongNumplateReminder(String serviceId, String token, Map<String, Object> sms) {
+	    Map<String, Object> params = Map.of("SERVICE_ID", serviceId);
+	    Map<String, Object> detach = common.select(params, "lockNumplateMessageDetach");
+	    if (detach == null || !token.equals(detach.get("NUMPLATE_MSG_TOKEN"))
+	            || common.update(params, "appendHanseongNumplateReminderMemo") != 1) {
+	        return 0;
+	    }
+	    if (common.update(params, "resetNumplateSelectionForReminder") != 1 || commonService.sendSms(sms) != 1) {
+	        throw new BusinessException("한성 번호선택 재안내를 등록하지 못했습니다.");
+	    }
+	    return 1;
 	}
 
 	private void sendNumplateSmsAfterCommit(Map<String, Object> sms, String serviceId) {
@@ -521,6 +561,17 @@ public class NumplateSelectionService {
 
 	    String serviceId = Objects.toString(param.get("SERVICE_ID"), "").trim();
 	    serviceAccessGuard.requireAccess(user, serviceId, ServiceAction.UPDATE_SERVICE);
+
+	    param.put("LOGIN_COMPANY_ID", user.getCOMPANY_ID());
+	    if ("WB001".equals(user.getCOMPANY_ID())) {
+	        // 한성 직원은 로그인 지점에 설정된 번호판 배정코드로 조회한다.
+	        String assignCd = common.select(Map.of("COMPANY_ID", user.getCOMPANY_ID(),
+	                "BRANCH_ID", Objects.toString(user.getBRANCH_ID(), "")), "selectNumplateBranchAssignCode");
+	        if (assignCd == null || assignCd.isBlank()) {
+	            throw new BusinessException("로그인 지점에 번호판 배정코드가 설정되지 않았습니다.", 400);
+	        }
+	        param.put("ASSIGN_CD", assignCd.trim());
+	    }
 
 	    Map<String, Object> target = newcarMapper.getNewCarDetail(serviceId);
 	    if (target == null) {
@@ -1122,6 +1173,9 @@ public class NumplateSelectionService {
 			}
 
 			Map<String, Object> drawParam = new HashMap<>(assignment);
+			if ("WB001".equals(assignment.get("COMPANY_ID"))) {
+				drawParam.put("CAR_KD", resolveHanseongNumplateCarKind(assignment.get("CAR_KD")));
+			}
 			drawParam.put("TOKEN", normalizedToken);
 			drawParam.put("NOW", work.get("NOW"));
 			drawParam.put("LIMIT", 10);
@@ -1155,6 +1209,15 @@ public class NumplateSelectionService {
 			assignment = common.select(work, "selectCustomerNumplateAccess");
 		}
 		return buildCustomerNumplateSelectionResult(work, assignment);
+	}
+
+	// NST로 저장한 차종명은 한성 고객 번호판 조회 조건에서만 변환한다.
+	static String resolveHanseongNumplateCarKind(Object value) {
+		String carKind = Objects.toString(value, "").trim();
+		if ("70".equals(carKind) || carKind.startsWith("승용")) return "70";
+		if ("80".equals(carKind) || carKind.startsWith("승합")) return "80";
+		if ("97".equals(carKind) || carKind.startsWith("화물")) return "97";
+		throw new BusinessException("번호판 조회용 차량 종류를 확인할 수 없습니다. 담당 SC에게 문의해 주세요.");
 	}
 
 	private Map<String, Object> buildInsufficientNumplateResult(

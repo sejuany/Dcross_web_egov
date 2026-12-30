@@ -88,7 +88,7 @@
              JOIN TM_COMPANY TC ON TS.ASSOCIATION_ID = TC.ASSOCIATION_ID AND TS.COMPANY_ID = TC.COMPANY_ID
              LEFT JOIN TM_BRANCH TB ON TS.COMPANY_ID = TB.COMPANY_ID AND TS.BRANCH_ID = TB.BRANCH_ID
         WHERE TS.WORK_CD = '010'
-          AND TS.PROC_ST &lt;&gt; 'DEL'
+          AND TS.PROC_ST != 'DEL'
         <if test="COMPANY_ID != null and COMPANY_ID != ''">
           AND TS.COMPANY_ID = #{COMPANY_ID}
         </if>
@@ -119,7 +119,7 @@
                 </when>
                 <when test="PROC_ST == 'SAV'">
                     AND TS.PROC_ST IN ('INPUT', 'SAV')
-                    AND NVL(TN.DIRECT_YN, 'N') &lt;&gt; 'Y'
+                    AND NVL(TN.DIRECT_YN, 'N') != 'Y'
                 </when>
                 <when test="PROC_ST == 'W_REQ'">
                     AND TS.PROC_ST = 'W_REQ'
@@ -220,7 +220,7 @@
                (SELECT LISTAGG(O.DEBTOR_NM, ', ') WITHIN GROUP (ORDER BY O.SEQ)
                   FROM TR_OWNERINFO O
                  WHERE O.SERVICE_ID = TS.SERVICE_ID
-                   AND (TM.TASK_CD IS NULL OR TM.TASK_CD &lt;&gt; 'LEASE')) AS JOINT_OWNER_NM,
+                   AND (TM.TASK_CD IS NULL OR TM.TASK_CD != 'LEASE')) AS JOINT_OWNER_NM,
                NULL AS REGISTRATION_TYPE,
                TM.CARID_NO,
                (SELECT PAY_AMT FROM TR_PAYMENT WHERE SERVICE_ID = TS.SERVICE_ID AND PAY_KD = 'ACQ') AS ACQ_AMT,
@@ -790,7 +790,7 @@
         <if test="COMPANY_ID != null and COMPANY_ID != ''"> AND TS.COMPANY_ID = #{COMPANY_ID} </if>
         <choose>
             <when test="PROC_ST != null and PROC_ST != ''"> AND TS.PROC_ST = #{PROC_ST} </when>
-            <otherwise> AND TS.PROC_ST &lt;&gt; 'DEL' </otherwise>
+            <otherwise> AND TS.PROC_ST != 'DEL' </otherwise>
         </choose>
         <if test="PAY_ST != null and PAY_ST != ''"> AND TM.PAY_ST = #{PAY_ST} </if>
         <if test="PAY_TP != null and PAY_TP != ''"> AND TM.PAY_TP = #{PAY_TP} </if>

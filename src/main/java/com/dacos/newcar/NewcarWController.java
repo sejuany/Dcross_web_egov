@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.dacos.auth.dto.UserDto;
+import com.dacos.common.ApiResponse;
 import com.dacos.common.util.AuthUtil;
 import jakarta.servlet.http.HttpSession;
 
@@ -25,6 +27,23 @@ import jakarta.servlet.http.HttpSession;
 public class NewcarWController {
     private final NewcarWService service;
     public NewcarWController(NewcarWService service) { this.service = service; }
+
+    @GetMapping("/low-pollution-kind")
+    public ApiResponse<String> getLowPollutionKind(@RequestParam("nst") String nst, HttpSession session) {
+        return ApiResponse.ok(service.getLowPollutionKind(nst, AuthUtil.getLoginUser(session)));
+    }
+
+    @GetMapping("/nst-spec")
+    public ApiResponse<Map<String, Object>> getNstSpec(@RequestParam("nst") String nst,
+            @RequestParam(name = "forEstimate", defaultValue = "false") boolean forEstimate,
+            @RequestParam(name = "carName", defaultValue = "") String carName,
+            @RequestParam(name = "modelYear", defaultValue = "") String modelYear,
+            @RequestParam(name = "seats", defaultValue = "") String seats, HttpSession session) {
+        UserDto user = AuthUtil.getLoginUser(session);
+        return ApiResponse.ok(forEstimate
+                ? service.getEstimateNstSpec(nst, carName, modelYear, seats, user)
+                : service.getNstSpec(nst, user));
+    }
 
     @PostMapping(value = "/process", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Map<String, Object> process(@RequestPart("request") Map<String, Object> request,

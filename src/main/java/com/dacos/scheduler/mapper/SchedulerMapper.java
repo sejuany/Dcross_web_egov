@@ -13,6 +13,8 @@ public interface SchedulerMapper {
 
     List<SchedulerDto> selectNewcarWaitingServices();
 
+    List<String> selectHanseongPaidRegistrationsToday();
+
     int updateServiceToJudgeRequest(@Param("SERVICE_ID") String serviceId);
 
     List<SchedulerDto> selectNewcarNonPayedServices();

@@ -28,6 +28,12 @@ import com.dacos.common.BusinessException;
 @Service
 public class NewcarPdfExtractService {
 
+    private final NewcarOcrService ocr;
+
+    public NewcarPdfExtractService(NewcarOcrService ocr) {
+        this.ocr = ocr;
+    }
+
     private static final Pattern CAR_ID_PATTERN = Pattern.compile("[A-Z0-9][A-Z0-9-]{8,24}");
     private static final Pattern MONEY_PATTERN = Pattern.compile("([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\\s*원");
     private static final Pattern REG_NO_PATTERN = Pattern.compile("\\d{6}-?\\d{6,7}|\\d{6}-?\\d{7}");
@@ -40,10 +46,38 @@ public class NewcarPdfExtractService {
     private String pdfUploadDir;
 
     public Map<String, Object> extractProductionCertificate(MultipartFile file) throws IOException {
-        validatePdfFile(file);
+        boolean image = validateCertificateFile(file);
 
-        String rawText = extractText(file.getBytes());
-        return extractData(rawText, splitLines(rawText));
+        return extractCertificate(file.getBytes(), image, file.getOriginalFilename());
+    }
+
+    public boolean isImageUploadEnabled() {
+        return ocr.isImageUploadEnabled();
+    }
+
+    private Map<String, Object> extractCertificate(byte[] pdfBytes, boolean image, String fileName) throws IOException {
+        if (image) {
+            // 파일명이나 브라우저 MIME만 신뢰하지 않고 실제 헤더와 이미지 디코딩도 검사한다.
+            boolean png = pdfBytes.length >= 8 && java.util.Arrays.equals(java.util.Arrays.copyOf(pdfBytes, 8),
+                    new byte[]{(byte) 137, 80, 78, 71, 13, 10, 26, 10});
+            boolean jpeg = pdfBytes.length >= 3 && pdfBytes[0] == (byte) 255 && pdfBytes[1] == (byte) 216 && pdfBytes[2] == (byte) 255;
+            if (!(fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".png") ? png : jpeg)) {
+                throw new BusinessException("파일 확장자와 실제 이미지 형식이 다릅니다.", 400);
+            }
+            Map<String, Object> data = ocr.recognizeImage(pdfBytes);
+            data.put("owners", extractOwners(splitLines(data.get("rawText").toString())));
+            return data;
+        }
+        try (PDDocument document = Loader.loadPDF(pdfBytes)) {
+            PDFTextStripper stripper = new PDFTextStripper();
+            stripper.setSortByPosition(true);
+            String rawText = stripper.getText(document);
+            if (!rawText.isBlank()) return extractData(rawText, splitLines(rawText));
+            if (pdfBytes.length > 10 * 1024 * 1024) throw new BusinessException("제작증 PDF는 10MB 이내로 올려 주세요.", 400);
+            Map<String, Object> data = ocr.recognize(document);
+            data.put("owners", extractOwners(splitLines(data.get("rawText").toString())));
+            return data;
+        }
     }
 
     public List<Map<String, Object>> extractAndSaveProductionCertificates(MultipartFile[] files, UserDto user) {
@@ -60,14 +94,15 @@ public class NewcarPdfExtractService {
             item.put("originalFileName", file != null ? file.getOriginalFilename() : "");
 
             try {
-                validatePdfFile(file);
+                boolean image = validateCertificateFile(file);
 
                 byte[] pdfBytes = file.getBytes();
-                String rawText = extractText(pdfBytes);
-
-                item.putAll(extractData(rawText, splitLines(rawText)));
-                item.putAll(savePdfFile(file, pdfBytes, user));
+                item.putAll(extractCertificate(pdfBytes, image, file.getOriginalFilename()));
+                item.putAll(saveCertificateFile(file, pdfBytes, user));
                 item.put("success", true);
+            } catch (BusinessException e) {
+                item.put("success", false);
+                item.put("message", e.getMessage());
             } catch (Exception e) {
                 item.put("success", false);
                 item.put("message", "처리 중 오류가 발생하였습니다");
@@ -95,7 +130,7 @@ public class NewcarPdfExtractService {
         return data;
     }
 
-    private Map<String, Object> savePdfFile(MultipartFile file, byte[] pdfBytes, UserDto user) throws IOException {
+    private Map<String, Object> saveCertificateFile(MultipartFile file, byte[] pdfBytes, UserDto user) throws IOException {
         String datePath = LocalDate.now().format(DATE_PATH_FORMAT);
         Path baseDir = Paths.get(pdfUploadDir).toAbsolutePath().normalize();
         Path targetDir = baseDir.resolve(datePath).normalize();
@@ -142,20 +177,27 @@ public class NewcarPdfExtractService {
 
         fileName = fileName.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
 
-        if (!fileName.toLowerCase().endsWith(".pdf")) {
+        if (!fileName.toLowerCase().endsWith(".pdf")
+                && !(isImageUploadEnabled() && fileName.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(jpe?g|png)$"))) {
             fileName = fileName + ".pdf";
         }
 
         return fileName.isBlank() ? "production-certificate.pdf" : fileName;
     }
 
-    private void validatePdfFile(MultipartFile file) {
+    private boolean validateCertificateFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("PDF 파일을 선택해 주세요.", 400);
         }
 
         String originalFilename = file.getOriginalFilename();
         String contentType = file.getContentType();
+        boolean image = originalFilename != null && originalFilename.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(jpe?g|png)$");
+        if (image) {
+            if (!isImageUploadEnabled()) throw new BusinessException("PDF 파일만 업로드할 수 있습니다.", 400);
+            if (file.getSize() > 10 * 1024 * 1024) throw new BusinessException("제작증 이미지는 10MB 이내로 올려 주세요.", 400);
+            return true;
+        }
 
         boolean pdfByName = originalFilename != null && originalFilename.toLowerCase().endsWith(".pdf");
         boolean pdfByContentType = contentType != null && contentType.toLowerCase().contains("pdf");
@@ -163,14 +205,7 @@ public class NewcarPdfExtractService {
         if (!pdfByName && !pdfByContentType) {
             throw new BusinessException("PDF 파일만 업로드할 수 있습니다.", 400);
         }
-    }
-
-    private String extractText(byte[] pdfBytes) throws IOException {
-        try (PDDocument document = Loader.loadPDF(pdfBytes)) {
-            PDFTextStripper stripper = new PDFTextStripper();
-            stripper.setSortByPosition(true);
-            return stripper.getText(document);
-        }
+        return false;
     }
 
     private List<String> splitLines(String rawText) {

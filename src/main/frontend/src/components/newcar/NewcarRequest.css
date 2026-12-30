@@ -724,22 +724,22 @@ input.erp-input:read-only {
 }
 
 /* PPT 7페이지: 리스사·신규등록정보 아래에 계약자·추가정보를 각각 배치한다. */
-.newcar-request-w.w-normal-lease .owner-main-panel {
+.newcar-request-w.w-lease-layout .owner-main-panel {
     grid-column: 1;
     grid-row: 1;
 }
 
-.newcar-request-w.w-normal-lease .w-lease-contractor-panel {
+.newcar-request-w.w-lease-layout .w-lease-contractor-panel {
     grid-column: 1;
     grid-row: 2;
 }
 
-.newcar-request-w.w-normal-lease .w-registration-panel {
+.newcar-request-w.w-lease-layout .w-registration-panel {
     grid-column: 2;
     grid-row: 1;
 }
 
-.newcar-request-w.w-normal-lease .w-additional-panel {
+.newcar-request-w.w-lease-layout .w-additional-panel {
     grid-column: 2;
     grid-row: 2;
 }
@@ -854,8 +854,8 @@ input[name="CARP_POST_NO"] {
     }
 
     /* 한 열로 접힐 때는 일반 리스의 오른쪽 고정 배치도 해제한다. */
-    .newcar-request-w.w-normal-lease .w-registration-panel,
-    .newcar-request-w.w-normal-lease .w-additional-panel,
+    .newcar-request-w.w-lease-layout .w-registration-panel,
+    .newcar-request-w.w-lease-layout .w-additional-panel,
     .newcar-request-w.w-cash-purchase .owner-main-panel,
     .newcar-request-w.w-cash-purchase .w-registration-panel,
     .newcar-request-w.w-cash-purchase .w-joint-panels,
@@ -1196,13 +1196,9 @@ button.btn-erp.sm.light.mL-25 {
     background-color: #c3cedf !important;
     border: 1px solid #ced4da !important;
 }
-.newcar-request-w.w-normal-lease .owner-main-panel .erp-input:is([name="OWNER_NM"], [name="BIZ_NO"], [name="ADDRESS"], [name="ADDRESS_DT"], [name="BASE_ADDRESS"], [name="BASE_ADDRESS_DT"]) {
+.newcar-request-w.w-normal-lease .owner-main-panel .erp-input:is([name="OWNER_NM"], [name="REG_NO"], [name="BIZ_NO"], [name="ADDRESS"], [name="ADDRESS_DT"], [name="BASE_ADDRESS"], [name="BASE_ADDRESS_DT"]) {
     background-color: #fff !important;
     border: 1px solid #ced4da !important;
-}
-.newcar-request-w.w-normal-lease .w-lease-contact {
-    background-color: #fff6cc !important;
-    border: 1px solid #dc3545 !important;
 }
 
 /* PPT처럼 아이디 / @ / 도메인 / 콤보 / 지우기를 항상 표시해 선택 전후에도 칸 너비를 유지한다. */
@@ -1229,7 +1225,7 @@ button.btn-erp.sm.light.mL-25 {
 
 .newcar-request-w .w-vehicle-top {
     display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
 }
 
 .newcar-request-w .w-vehicle-top > div {
@@ -1248,24 +1244,9 @@ button.btn-erp.sm.light.mL-25 {
 }
 
 /* 번호판 종류 행의 첫 필드는 라벨 1칸과 번호판·천공·봉인 값 3칸이다. */
-.newcar-request-w .w-vehicle-registration .erp-row:nth-child(2) > .field-group:first-child > .erp-label {
+.newcar-request-w .w-vehicle-registration .w-plate-row > .field-group:first-child > .erp-label {
     width: 25% !important;
     flex-basis: 25%;
-}
-
-.newcar-request-w .w-vehicle-certificate {
-    display: grid;
-    /* 공급가액을 반 칸 넓히고 차대번호에서 나눠 쓴다. 차명·안내문 너비와 3줄 구성은 유지한다. */
-    grid-template-columns: minmax(0, 2.5fr) minmax(0, 2.5fr) minmax(0, 3fr) minmax(0, 6fr);
-}
-
-.newcar-request-w .w-vehicle-certificate > .field-group {
-    grid-column: auto;
-}
-
-.newcar-request-w .w-vehicle-certificate > .field-group > .erp-label {
-    width: 120px !important;
-    flex-basis: 120px;
 }
 
 /* 조회 전용 제원과 비활성 값은 PPT의 회청색 셀로 표시한다. */
@@ -1282,18 +1263,6 @@ button.btn-erp.sm.light.mL-25 {
     align-self: stretch;
 }
 
-.newcar-request-w .w-vehicle-notice {
-    grid-column: auto;
-    display: flex;
-    align-items: center;
-    margin: 0;
-    padding: 0 8px;
-    color: #0000ff;
-    font-size: 12px;
-    font-weight: bold;
-    white-space: nowrap;
-}
-
 /* W 화면의 필수값·자동입력 표시와 추가 팝업. 배치는 위 공통 스타일을 사용한다. */
 .newcar-request-w .erp-input.w-required { background-color: #fff6cc !important; border: 1px solid #dc3545 !important; }
 /* 천공·봉인과 등록증 배송지는 필수값 검증을 유지하되 빨간 테두리는 표시하지 않는다. */
@@ -1301,6 +1270,61 @@ button.btn-erp.sm.light.mL-25 {
     border-color: #a3a3a3 !important;
 }
 .newcar-request-w .erp-input.w-auto, .newcar-request-w span.w-auto { background-color: #e1f3ff !important; border: 1px solid #2382c8 !important; }
+
+/* 차대번호는 제작증에서도 채울 수 있지만, 세 구입 조건 모두 신청 필수 색상으로 표시한다. */
+.newcar-request-w.w-cash-purchase .erp-input.w-required:not(:disabled),
+.newcar-request-w.w-cash-purchase .erp-input[name="CARID_NO"],
+.newcar-request-w .erp-input[name="FOM_NM"].w-required {
+    background-color: #cceefa !important;
+    border-color: #2382c8 !important;
+}
+
+/* v2.2 리스·이용자명의 리스의 필수 사전입력과 흰색 입력칸. */
+.newcar-request-w.w-lease-layout .erp-input.w-required,
+.newcar-request-w.w-lease-layout .erp-input[name="CARID_NO"] {
+    background-color: #caeefb !important;
+    border-color: #2382c8 !important;
+}
+.newcar-request-w.w-lease-layout .erp-input[name="CAR_NM"],
+.newcar-request-w.w-lease-layout:not(.w-normal-lease) .owner-main-panel .erp-input:is([name="OWNER_NM"], [name="REG_NO"], [name="ADDRESS"], [name="ADDRESS_DT"]),
+.newcar-request-w.w-lease-layout:not(.w-normal-lease) .w-lease-contractor-panel .erp-input[name="DEBTOR_REG_NO"] {
+    background-color: #fff !important;
+    border-color: #a3a3a3 !important;
+}
+
+.newcar-request-w.w-cash-purchase .erp-input.w-auto:not([name="CARID_NO"]) {
+    background-color: #fff !important;
+    border-color: #a3a3a3 !important;
+}
+
+.newcar-request-w .w-field-help {
+    margin-left: 4px;
+    padding: 0;
+    width: 17px;
+    height: 17px;
+    border: 0;
+    border-radius: 50%;
+    background: #2670c6;
+    color: #fff;
+    cursor: pointer;
+}
+
+.newcar-request-w.w-cash-purchase .w-cash-owner-registration > .field-group:nth-child(2) > .erp-label {
+    width: 60px !important;
+    min-width: 60px;
+    flex-basis: 60px;
+}
+
+.newcar-request-w .w-owner-guide {
+    display: flex;
+    align-items: center;
+    flex: 0 0 25%;
+    box-sizing: border-box;
+    padding: 0 6px;
+    color: #1749a6;
+    font-size: 11px;
+}
+
 .newcar-request-w .w-bottom-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 8px; }
 .newcar-request-w .w-message, .newcar-request-w .w-state { margin: 0; padding: 9px 12px; background: #fff5dc; color: #723f00; }
 .newcar-request-w .w-payments { width: 100%; border-collapse: collapse; background: white; }
@@ -1345,6 +1369,27 @@ button.btn-erp.sm.light.mL-25 {
 .newcar-request-w .w-certificate-footer { flex: 0 0 auto; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid #dde5ef; background: #fff; }
 .newcar-request-w .w-certificate-footer > span { margin-right: auto; color: #6b7d92; font-size: 11px; }
 .newcar-request-w .w-certificate-footer .btn-erp { min-width: 86px; min-height: 34px; border-radius: 5px; font-size: 13px; }
+.newcar-request-w .w-certificate-compare-modal { width: min(760px, calc(100vw - 24px)); }
+.newcar-request-w .w-certificate-compare { --certificate-label-width: 106px; gap: 8px; padding: 12px 16px; }
+.newcar-request-w .w-certificate-compare .w-certificate-card { grid-column: 1 / -1; padding: 10px; }
+.newcar-request-w .w-certificate-pairs { margin: 0; }
+.newcar-request-w .w-certificate-comparison-row { display: grid; grid-template-columns: var(--certificate-label-width) minmax(0, 1fr); gap: 8px; margin: 4px 0 0; }
+.newcar-request-w .w-certificate-comparison-row dt { align-self: center; color: #435b76; font-size: 12px; }
+.newcar-request-w .w-certificate-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin: 0;
+    background: linear-gradient(#ccd9e8, #ccd9e8) center / 1px 100% no-repeat;
+}
+.newcar-request-w .w-certificate-pair-heading { margin-left: calc(var(--certificate-label-width) + 8px); color: #435b76; font-size: 12px; font-weight: 700; }
+.newcar-request-w .w-certificate-pair-heading span { padding: 5px 8px; border-radius: 4px; background: #e8edf3; }
+.newcar-request-w .w-certificate-pair-heading span:last-child { background: #285888; color: #fff; }
+.newcar-request-w .w-certificate-pair .w-certificate-field { display: flex; align-items: center; align-content: center; flex-wrap: wrap; gap: 2px 8px; padding: 4px 8px; }
+.newcar-request-w .w-certificate-pair .w-certificate-field:last-child:not(.is-different):not(.is-changed) { background: #f0f6fd; }
+.newcar-request-w .w-certificate-pair .is-different { border-color: #bd3737; background: #fff5f5; }
+.newcar-request-w .w-certificate-difference { color: #9c2929; font-size: 11px; }
+.newcar-request-w .w-certificate-accept { display: flex; align-items: center; gap: 5px; color: #243e5a; font-size: 12px; }
 .newcar-request-w .w-certificate-specs summary:focus-visible, .newcar-request-w .w-certificate-footer button:focus-visible { outline: 2px solid #2382c8; outline-offset: 2px; }
 /* 증빙 입력도 제작증 팝업의 카드·본문 스크롤·고정 하단 구성을 공유한다. */
 .newcar-request-w .w-tax-modal { width: min(850px, calc(100vw - 32px)); }
@@ -1371,6 +1416,8 @@ button.btn-erp.sm.light.mL-25 {
     .newcar-request-w .w-certificate-footer { padding: 10px 14px; }
 }
 @media (max-width: 480px) {
+    .newcar-request-w .w-certificate-comparison-row { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+    .newcar-request-w .w-certificate-pair-heading { margin-left: 0; }
     .newcar-request-w .w-tax-fields { grid-template-columns: minmax(0, 1fr); }
     .newcar-request-w .w-certificate-vehicle .w-certificate-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .newcar-request-w .w-certificate-vehicle .w-certificate-field.is-wide { grid-column: 1 / -1; }

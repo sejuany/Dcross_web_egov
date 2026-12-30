@@ -71,6 +71,7 @@ public class WebConfig implements WebMvcConfigurer {
                         "/api/company/search",
                         "/api/company/association-list",
                         "/api/company/branch-list",
+                        "/api/company/signup/sangsa-list",
                         "/api/member/check-id",
                         "/api/member/signup",
                         "/api/customer/**",

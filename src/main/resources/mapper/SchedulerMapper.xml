@@ -3,6 +3,21 @@
 
 <mapper namespace="com.dacos.scheduler.mapper.SchedulerMapper">
 
+    <select id="selectHanseongPaidRegistrationsToday" resultType="string">
+        SELECT S.SERVICE_ID
+          FROM TR_SERVICE S
+          JOIN TR_NEWCAR N ON N.SERVICE_ID = S.SERVICE_ID
+         WHERE S.COMPANY_ID = 'WB001'
+           AND S.WORK_CD = '010'
+           AND S.PROC_ST = 'P_END'
+           AND N.PAY_GB = 'B'
+           AND N.PAY_ST = 'Y'
+           AND N.PAY_DT IS NOT NULL
+           AND N.MADE_DT IS NOT NULL
+           AND N.REGIST_DATE &gt;= TRUNC(SYSDATE)
+           AND N.REGIST_DATE &lt; TRUNC(SYSDATE) + 1
+    </select>
+
     <select id="selectNewcarWaitingServices" resultType="com.dacos.scheduler.dto.SchedulerDto">
         SELECT
             TS.SERVICE_ID,
@@ -151,6 +166,10 @@
            AND TS.REQUEST_DT >= TRUNC(SYSDATE) - 1
            AND TS.REQUEST_DT <![CDATA[<]]> TRUNC(SYSDATE)
            AND TRUNC(TN.REGIST_DATE) <![CDATA[>=]]> TRUNC(SYSDATE) + 1
+           AND (TS.COMPANY_ID &lt;&gt; 'WB001' OR (
+                TCD.NUMPLATE_MSG_TOKEN IS NOT NULL
+                AND INSTR(NVL(TN.MEMO_TX, ' '), '한성 번호선택 재안내') = 0
+           ))
          ORDER BY TN.REGIST_DATE, TS.SERVICE_ID
     </select>
 
@@ -338,6 +357,20 @@
                || '[자동] ' || TO_CHAR(SYSDATE, 'MM-DD HH24:MI') || ' > 번호재배정'
          WHERE SERVICE_ID = #{SERVICE_ID}
            AND REQ_CAR_NO IS NULL
+    </update>
+
+    <update id="appendHanseongNumplateReminderMemo">
+        UPDATE TR_NEWCAR
+           SET MEMO_TX = CASE WHEN MEMO_TX IS NULL THEN '' ELSE MEMO_TX || CHR(10) END
+               || '[자동] ' || TO_CHAR(SYSDATE, 'MM-DD HH24:MI') || ' > 한성 번호선택 재안내'
+         WHERE SERVICE_ID = #{SERVICE_ID}
+           AND REQ_CAR_NO IS NULL
+           AND INSTR(NVL(MEMO_TX, ' '), '한성 번호선택 재안내') = 0
+           AND EXISTS (
+               SELECT 1 FROM TR_SERVICE S
+                WHERE S.SERVICE_ID = TR_NEWCAR.SERVICE_ID
+                  AND S.COMPANY_ID = 'WB001'
+           )
     </update>
 
     <select id="selectMemberInfo" resultType="com.dacos.scheduler.dto.SchedulerDto">

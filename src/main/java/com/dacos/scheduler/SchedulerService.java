@@ -52,6 +52,17 @@ public class SchedulerService {
 		return numplateService.cleanupExpiredNumplateSelections();
 	}
 
+    /** 입금과 제작증이 모두 반영된 한성 건은 기존 당일 심사요청을 재사용한다. */
+    public void processHanseongPaidRegistrationsToday() {
+        for (String serviceId : schedulerMapper.selectHanseongPaidRegistrationsToday()) {
+            try {
+                newcarService.requestHanseongRegistrationToday(serviceId, "SCHEDULAR");
+            } catch (RuntimeException e) {
+                logger.error("[한성 당일 심사요청] 처리 실패 - serviceId: {}", serviceId, e);
+            }
+        }
+    }
+
     /** 한 건의 실패가 다음 대상의 발송을 막지 않도록 건별로 처리한다. */
     public int processRegistrationMails() {
         List<SchedulerDto> targets = schedulerMapper.selectRegistrationMailTargets();
@@ -82,6 +93,10 @@ public class SchedulerService {
             String serviceId = target.getSERVICE_ID();
 
             try {
+                if ("WB001".equals(target.getCOMPANY_ID())) {
+                    updateCount += newcarService.requestHanseongRegistrationToday(serviceId, "SCHEDULAR");
+                    continue;
+                }
 				// 연락처 유무와 관계없이 금일 등록예정 건의 보험 접수를 먼저 처리함.
 				try {
 					newcarService.insertAndSendNewcarInsurance(
@@ -292,11 +307,13 @@ public class SchedulerService {
     		for (SchedulerDto target : targetList) {
     			try {
     				// 고객 안내 문자
+    				// 한성 미확인 문자는 설계서 순서대로 전자납부번호부터 안내한다.
+    				boolean hanseong = "WB001".equals(target.getCOMPANY_ID());
     				String smsText = "[" + safeValue(target.getREQ_CAR_NO()) + "] 차량의 취득세가 아직 확인되지 않아 안내드립니다.\n\n"
-    								+ "1) 차대번호 : " + safeValue(target.getCARID_NO()) + "\n"
-    								+ "2) 전자납부번호 : " + safeValue(target.getACQ_VBANK_NO()) + "\n"
-    								+ "3) 납부금액 : " + safeAmount(target.getACQ_PAY_AMT()) + "원\n"
-    								+ "4) 납부방법 : 위택스(카드), 은행ATM(카드)\n\n"
+    							+ (hanseong ? "" : "1) 차대번호 : " + safeValue(target.getCARID_NO()) + "\n")
+    							+ (hanseong ? "1" : "2") + ") 전자납부번호 : " + safeValue(target.getACQ_VBANK_NO()) + "\n"
+    							+ (hanseong ? "2" : "3") + ") 납부금액 : " + safeAmount(target.getACQ_PAY_AMT()) + "원\n"
+    							+ (hanseong ? "3" : "4") + ") 납부방법 : 위택스(카드), 은행ATM(카드)\n\n"
     								+ "※ 미결제 시 당일 관청 등록 처리가 마감되어 부득이하게 출고 일정이 지연될 수 있으니, 원활한 차량 인도를 위해 시간 내 결제 당부드립니다.\n"
     								+ "※ 이미 납부하신 경우, 전산 반영 시차로 인해 본 안내문이 발송된 것이니 양해 부탁드립니다.";
     				
@@ -344,6 +361,7 @@ public class SchedulerService {
         for (SchedulerDto target : candidates) {
             String serviceId = safeValue(target.getSERVICE_ID()).trim();
             String companyId = safeValue(target.getCOMPANY_ID()).trim();
+            boolean hanseong = "WB001".equals(companyId);
             boolean paid = "Y".equalsIgnoreCase(safeValue(target.getPAY_ST()).trim());
             Date registDate = target.getREGIST_DATE();
             LocalDate registrationDay = toLocalDate(registDate);
@@ -356,7 +374,7 @@ public class SchedulerService {
                 serviceId, companyId, registDate, remainingDays, target.getPAY_ST(), paid
             );
 
-            if (!numplateService.isPostNumplateCompany(companyId)) {
+            if (!hanseong && !numplateService.isPostNumplateCompany(companyId)) {
                 logger.info(
                     "[번호판선택안내] 발송 제외 - 대상 업체 아님. serviceId={}, companyId={}",
                     serviceId, companyId
@@ -384,7 +402,8 @@ public class SchedulerService {
             }
 
             try {
-                String token = getOrCreateNumplateMessageToken(target);
+                String token = hanseong ? safeValue(schedulerMapper.selectNumplateMessageToken(serviceId)).trim()
+                        : getOrCreateNumplateMessageToken(target);
                 if (token.isBlank()) {
                     logger.error("[번호판선택안내] 발송 제외 - 토큰 확보 실패. serviceId={}", serviceId);
                     continue;
@@ -396,6 +415,12 @@ public class SchedulerService {
                 sms.put("PAY_HP_NO", phoneNo);
                 sms.put("MSG_TYPE", "3");
                 sms.put("SUBJECT", "번호 선택 재안내");
+                if (hanseong) {
+                    sms.put("TEXT", numplateService.buildHanseongNumplateSelectionSmsText(serviceId,
+                            safeValue(target.getLINK_ID()), safeValue(target.getCARID_NO()), url, registrationDay));
+                    sentCount += numplateService.sendHanseongNumplateReminder(serviceId, token, sms);
+                    continue;
+                }
                 sms.put("TEXT", numplateService.buildNumplateSelectionSmsText(
                         safeValue(target.getLINK_ID()), safeValue(target.getCARID_NO()), url, registrationDay));
 
@@ -465,11 +490,17 @@ public class SchedulerService {
 
     String buildNewcarPaymentReminderText(Map<String, Object> target) {
         boolean polestar = "WA001".equals(target.get("COMPANY_ID"));
+        boolean hanseong = "WB001".equals(target.get("COMPANY_ID"));
+        // 폴스타와 한성은 같은 납부 항목을 안내하고 회사별 문구를 사용한다.
+        boolean detailedReminder = polestar || hanseong;
         boolean cardPayment = "Y".equals(target.get("CARD_YN"));
-        String companyName = polestar ? "폴스타 오토모티브코리아"
-                : Objects.toString(target.get("COMPANY_NM"), "").split("_", 2)[0].trim();
+        String companyName = switch (Objects.toString(target.get("COMPANY_ID"), "")) {
+            case "WA001" -> "폴스타 오토모티브코리아";
+            case "WB001" -> "벤츠(한성자동차)";
+            default -> Objects.toString(target.get("COMPANY_NM"), "").split("_", 2)[0].trim();
+        };
         String carNo = Objects.toString(target.get("REQ_CAR_NO"), "").trim();
-        String accountHolderPrefix = polestar ? "" : carNo.substring(Math.max(0, carNo.length() - 4));
+        String accountHolderPrefix = detailedReminder ? "" : carNo.substring(Math.max(0, carNo.length() - 4));
         String registrationDate = Objects.toString(target.get("INSURANCE_START_DATE"), "");
         String specialistPhone = Objects.toString(target.get("SPECIALIST_HP_NO"), "").trim();
         if (!specialistPhone.contains("-")) {
@@ -481,40 +512,41 @@ public class SchedulerService {
         }
 
         String text = "안녕하세요. " + companyName
-                + (polestar ? " 등록비용 납부가 확인되지 않아 재안내드립니다." : " 등록비용 납부 안내드립니다.")
+                + (detailedReminder ? " 등록비용 납부가 확인되지 않아 재안내드립니다." : " 등록비용 납부 안내드립니다.")
                 + "\r\n\r\n"
-                + "주문번호 : " + Objects.toString(target.get("LINK_ID"), "") + "\r\n"
+                + (hanseong ? "커미션번호 : " : "주문번호 : ") + Objects.toString(target.get("LINK_ID"), "") + "\r\n"
                 + "차대번호 : " + Objects.toString(target.get("CARID_NO"), "") + "\r\n\r\n"
                 + "- 입금기한 : " + Objects.toString(target.get("PAY_DEADLINE"), "") + "\r\n"
                 + "- 납부비용 : " + safeAmount(target.get("TOTAL_AMT")) + "원"
-                + (polestar && cardPayment ? " (취득세 제외)" : "") + "\r\n"
+                + (detailedReminder && cardPayment ? " (취득세 제외)" : "") + "\r\n"
                 + "- 납부계좌 : 우리은행 " + Objects.toString(target.get("VBANK_NO"), "") + "\r\n"
                 + "- 예금주명 : " + accountHolderPrefix + "주식회사다코\r\n"
                 + "등록 예정일에 맞춰 차량이 등록될수 있도록, 안내해 드린 기한 내에 등록 비용을 입금해주세요.\r\n\r\n"
                 + "■ 등록비용 안내\r\n";
 
-        if (polestar || (target.get("REFUND_BOND_AMT") instanceof Number bondAmount && bondAmount.doubleValue() > 0)) {
+        if (detailedReminder || (target.get("REFUND_BOND_AMT") instanceof Number bondAmount && bondAmount.doubleValue() > 0)) {
             text += "(차액 발생 시 등록하신 환불정보로 환불예정. 등록완료 후 영업일 기준 "
-                    + (polestar ? "최대 " : "") + "1일 소요)\r\n";
+                    + (detailedReminder ? "최대 " : "") + "1일 소요)\r\n";
         }
 
         String acquisitionTax = safeAmount(target.get("ACQ_AMT"));
         if (cardPayment) {
-            acquisitionTax = (polestar ? registrationDate + " 차량 " : "") + "등록 후 안내 (카드납부)";
+            acquisitionTax = (detailedReminder ? registrationDate + " 차량 " : "") + "등록 후 안내 (카드납부)";
         }
         text += "취득세 : " + acquisitionTax + "\r\n"
                 + "채권취급수수료 : " + safeAmount(target.get("BFEE_AMT")) + "\r\n"
                 + "채권 : " + safeAmount(target.get("BOND_AMT")) + "\r\n"
                 + "등록수수료 : " + safeAmount(target.get("FEE_AMT")) + "\r\n"
                 + "인지세 : " + safeAmount(target.get("INJI_AMT")) + "\r\n"
-                + (polestar ? "" : "예비비 : " + safeAmount(target.get("SPARE_AMT")) + "\r\n")
+                + (detailedReminder ? "" : "예비비 : " + safeAmount(target.get("SPARE_AMT")) + "\r\n")
                 + "증지대 : " + safeAmount(target.get("STAMP_AMT")) + "\r\n"
                 + "번호판대 : " + safeAmount(target.get("TNUM_AMT"));
         if (cardPayment) {
             text += "\r\n\r\n■ 취득세 카드납부 안내\r\n";
-            text += polestar
+            text += detailedReminder
                     ? "- " + registrationDate + " 차량 등록 후 안내 메시지가 발송됩니다.\r\n"
-                        + "- 메시지 수신 받은 당일 15시 전까지 납부 부탁드리며, 미납 시 차량 인도가 지연될 수 있습니다."
+                        + (hanseong ? "- 메시지 받으신 당일" : "- 메시지 수신 받은 당일")
+                        + " 15시 전까지 납부 부탁드리며, 미납 시 차량 인도가 지연될 수 있습니다."
                     : "- 납부시한 : 등록 당일 15시까지\r\n미납 시 차량 인도가 지연될 수 있습니다.";
         }
         return text + "\r\n\r\n■ 자동차보험 가입 안내\r\n"
@@ -522,8 +554,11 @@ public class SchedulerService {
                 + "- 보험 시작일 : " + registrationDate + " 부터 ~\r\n"
                 + "- 반드시 차대번호로 가입 (차량번호 가입 불가)\r\n"
                 + "- 차대번호에는 영문 I, O, Q가 사용되지 않습니다.\r\n"
-                + "\r\n※ 본 메시지는 자동 발송되는 발신전용 메시지입니다. 차량 등록과 관련하여 문의사항이 있으신 고객님은 담당 스페셜리스트에게 문의 부탁 드립니다. "
-                + "\r\n담당 스페셜리스트 : " + specialistPhone;
+                + (hanseong
+                        ? "\r\n※ 본 메시지는 자동 발송되는 발신전용 메시지입니다. 문의사항이 있으신 고객님은 담당 SC에게 문의 부탁 드립니다."
+                            + (specialistPhone.isEmpty() ? "" : "\r\n담당 SC : " + specialistPhone)
+                        : "\r\n※ 본 메시지는 자동 발송되는 발신전용 메시지입니다. 차량 등록과 관련하여 문의사항이 있으신 고객님은 담당 스페셜리스트에게 문의 부탁 드립니다. "
+                            + "\r\n담당 스페셜리스트 : " + specialistPhone);
     }
 
     /** 등록 임박 및 등록예정일 경과 미처리 건을 신차사업부 알림으로 등록한다. */

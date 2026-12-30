@@ -21,6 +21,8 @@ public interface NewcarMapper {
      */
     List<Map<String, Object>> getNewCarList(NewcarSearchRequest request);
 
+    List<Map<String, Object>> getWb001NewCarList(NewcarSearchRequest request);
+
     /** WA 전용 신규신청현황 목록 조회 */
     List<Map<String, Object>> getWaNewCarList(NewcarSearchRequest request);
 

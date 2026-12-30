@@ -748,6 +748,7 @@
 	        HJD_NM,
 	        ROAD_CD,
 	        ROAD_NM,
+	        ADDR_INFO,
 	        INS_USER,
 	        INS_DATE
 	    ) VALUES (
@@ -777,6 +778,7 @@
 	        #{HJD_NM},
 	        #{ROAD_CD},
 	        #{ROAD_NM},
+	        #{ADDR_INFO,jdbcType=VARCHAR},
 	        #{INS_USER},
 	        SYSDATE
 	    )

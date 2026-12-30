@@ -45,6 +45,15 @@ public class Scheduler {
 	    }
     }
 
+    /** 입금 패키지의 커밋 이후 당일 한성 등록준비 완료 건을 심사요청한다. */
+    @Scheduled(cron = "20 * * * * *", zone = "Asia/Seoul")
+    public void processHanseongPaidRegistrationsToday() {
+        String serverIp = commonService.getServerAddress("IP");
+        if ("10.109.111.40".equals(serverIp) || "210.109.111.140".equals(serverIp) || "172.10.10.2".equals(serverIp)) {
+            schedulerService.processHanseongPaidRegistrationsToday();
+        }
+    }
+
     @Scheduled(cron = "0 0 15 * * *", zone = "Asia/Seoul")
     public void processTodayNewcarNonPayed() {
     	String serverIp = commonService.getServerAddress("IP");

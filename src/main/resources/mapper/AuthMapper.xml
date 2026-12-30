@@ -100,6 +100,26 @@
 	        CODE_NM 
 	</select>	
 	
+    <!-- WB001 가입용 영업팀 검색과 저장 검증에서 같은 지점 및 사용 여부 조건을 적용한다. -->
+    <select id="selectWb001SignupSangsaList" resultType="java.util.Map">
+        SELECT SS.BRANCH_ID, SS.SANGSA_ID, SS.SANGSA_NM
+        FROM TM_SANGSA SS
+        JOIN TM_BRANCH BR
+          ON BR.COMPANY_ID = SS.COMPANY_ID
+         AND BR.BRANCH_ID = SS.BRANCH_ID
+        WHERE SS.COMPANY_ID = 'WB001'
+          AND TO_CHAR(SS.BRANCH_ID) = #{branchId}
+          AND BR.USE_YN = 'Y'
+          AND NVL(SS.USE_YN, 'Y') = 'Y'
+        <if test="sangsaId != ''">
+          AND TO_CHAR(SS.SANGSA_ID) = #{sangsaId}
+        </if>
+        <if test="keyword != ''">
+          AND INSTR(SS.SANGSA_NM, #{keyword}) &gt; 0
+        </if>
+        ORDER BY SS.SANGSA_NM, SS.SANGSA_ID
+    </select>
+
 	<select id="selectAssociation" parameterType="java.util.HashMap" resultType="java.util.HashMap">
 	   SELECT
 	       ASSOCIATION_ID as CODE_CD,

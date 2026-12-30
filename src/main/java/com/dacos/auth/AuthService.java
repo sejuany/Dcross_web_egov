@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -308,6 +309,15 @@ public class AuthService {
         return authMapper.selectBranchID(request);
     }
 
+    public List<Map<String, Object>> selectSignupSangsaList(Map<String, Object> request) {
+        String branchId = Objects.toString(request.get("BRANCH_ID"), "").trim();
+        if (!"WB001".equals(request.get("COMPANY_ID")) || branchId.isEmpty()) {
+            throw new BusinessException("회원사와 지점을 다시 선택해주세요.");
+        }
+        String keyword = Objects.toString(request.get("KEYWORD"), "").trim();
+        return authMapper.selectWb001SignupSangsaList(branchId, "", keyword);
+    }
+
     public Map<String, Object> selectMBCount(Map<String, Object> request) {
         return authMapper.selectMBCount(request);
     }
@@ -351,8 +361,20 @@ public class AuthService {
             throw new BusinessException("회원사 권한을 다시 선택해주세요.");
         }
 
-        memberDT.put("BRANCH_ID", member.get("BRANCH_ID"));
-        memberDT.put("SANGSA_ID", member.get("SANGSA_ID"));
+        // 가입 화면에서 고른 팀이 저장 시점에도 해당 지점에서 사용 가능한지 확인한다.
+        if ("WB001".equals(companyId) && ("SA".equals(memberGb) || "SU".equals(memberGb))) {
+            String branchId = Objects.toString(member.get("BRANCH_ID"), "").trim();
+            String sangsaId = Objects.toString(member.get("SANGSA_ID"), "").trim();
+            if (branchId.isEmpty() || sangsaId.isEmpty()
+                    || authMapper.selectWb001SignupSangsaList(branchId, sangsaId, "").isEmpty()) {
+                throw new BusinessException("선택한 지점의 영업팀을 다시 선택해주세요.");
+            }
+            memberDT.put("BRANCH_ID", branchId);
+            memberDT.put("SANGSA_ID", sangsaId);
+        } else {
+            memberDT.put("BRANCH_ID", member.get("BRANCH_ID"));
+            memberDT.put("SANGSA_ID", member.get("SANGSA_ID"));
+        }
         memberDT.put("MEMBER_NM", member.get("MEMBER_NM"));
         memberDT.put("MEMBER_GB", member.get("MEMBER_GB"));
         memberDT.put("TEL_NO", member.get("TEL_NO"));
