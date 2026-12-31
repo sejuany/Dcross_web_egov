@@ -800,7 +800,7 @@ const ExemptionWarningModal = memo(({ notice, onClose, onConfirm }) => {
     const ecoNotice = notice.type === 'eco'
         ? ECO_EXEMPTION_NOTICE_BY_CODE[notice.targetCode]
         : null;
-    const ecoReductionAmount = notice.targetCode === '15' ? '90만원' : '140만원';
+    const ecoReductionAmount = '90만원';
 
 	const isExchange = notice.type === 'exchange'; // 교환 자동차 
 
