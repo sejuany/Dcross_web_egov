@@ -14,6 +14,7 @@
            AND N.PAY_ST = 'Y'
            AND N.PAY_DT IS NOT NULL
            AND N.MADE_DT IS NOT NULL
+           AND TRIM(N.REQ_CAR_NO) IS NOT NULL
            AND N.REGIST_DATE &gt;= TRUNC(SYSDATE)
            AND N.REGIST_DATE &lt; TRUNC(SYSDATE) + 1
     </select>
@@ -168,6 +169,7 @@
            AND TRUNC(TN.REGIST_DATE) <![CDATA[>=]]> TRUNC(SYSDATE) + 1
            AND (TS.COMPANY_ID &lt;&gt; 'WB001' OR (
                 TCD.NUMPLATE_MSG_TOKEN IS NOT NULL
+                AND NVL(TCD.NUMPLATE_SELECT_COUNT, 0) &lt; 2
                 AND INSTR(NVL(TN.MEMO_TX, ' '), '한성 번호선택 재안내') = 0
            ))
          ORDER BY TN.REGIST_DATE, TS.SERVICE_ID
@@ -342,6 +344,9 @@
         UPDATE TR_CARNO_DETACH
            SET NUMPLATE_SELECT_TIME = NULL
          WHERE SERVICE_ID = #{SERVICE_ID}
+           AND (NVL(NUMPLATE_SELECT_COUNT, 0) &lt; 2 OR NOT EXISTS (
+               SELECT 1 FROM TR_SERVICE S WHERE S.SERVICE_ID = #{SERVICE_ID} AND S.COMPANY_ID = 'WB001'
+           ))
            AND NUMPLATE_MSG_TOKEN IS NOT NULL
            AND EXISTS (
                SELECT 1 FROM TR_NEWCAR N

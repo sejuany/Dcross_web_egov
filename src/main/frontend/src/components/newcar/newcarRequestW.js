@@ -17,7 +17,7 @@ export const exemptionWGrade = (target, current) => {
 // 일반/이용자명의 리스는 계산 기준이 다르므로 구분 변경 시 기존 계산 확인을 재사용하지 않는다.
 export const estimateWInputs = car => Object.fromEntries([
     'TASK_CD', 'PROC_CD', 'CARID_NO', 'CAR_NM', 'BASE_ADDRESS', 'BUY_AMT', 'NTAX_TRGET_CD', 'NTAX_TRGET_GR_CD',
-    'NTAX_WHO', 'BOND_DC', 'CARD_YN', 'NUMPLATE_GB', 'ECO_YN', 'FOM_NM', 'MADE_YY', 'GETIN_NO'
+    'NTAX_WHO', 'BOND_DC', 'CARD_YN', 'NUMPLATE_GB', 'ECO_YN', 'FOM_NM', 'MADE_YY', 'GETIN_NO', 'NST_SPEC_KEY'
 ].map(name => [name, String(car[name] ?? '').trim()]));
 
 // 기존 Dcross 번호 조회와 동일한 기준: 일반 리스는 명의자인 리스사가 아닌 계약자의 법인 여부를 본다.
@@ -42,7 +42,7 @@ export const withWb001PlateFee = (payments = [], plateType) => {
 export const loadWCarSpec = async car => {
     if (!/^\d{6}$/.test(car.FOM_NM ?? '')) throw new Error('NST는 숫자 6자리로 입력해 주세요.');
     const response = await axios.get('/api/newcar/w/nst-spec', { params: {
-        nst: car.FOM_NM, forEstimate: true, carName: car.CAR_NM, modelYear: car.MADE_YY, seats: car.GETIN_NO
+        nst: car.FOM_NM, forEstimate: true, specKey: car.NST_SPEC_KEY || ''
     } });
     const spec = response.data?.data;
     if (!response.data?.success || !spec) throw new Error(response.data?.message || '차량제원을 찾을 수 없습니다.');
@@ -79,7 +79,9 @@ export const calculateWEstimate = async (data, codes) => {
         applyEcoAcquisition: Boolean(String(enginePatterns).trim()) });
     if (result.missingRequirements.length) throw new Error(`계산 기준정보를 확인해 주세요: ${result.missingRequirements.map(value =>
         ({ 'TM_TAX rates': '유효 세율', 'bond purchase rate': '공채 매입률', 'TUSE/SBOND discount rate': '공채 할인율' }[value] || value.replace(/\([^)]*\)/g, ''))).join(', ')}`);
-    return { ...result, car: newCar, inputs: estimateWInputs({ ...newCar, FOM_NM: car.FOM_NM }) };
+    // 제원 차명은 계산에만 사용하고 화면과 저장 검증에는 기존 차명을 유지한다.
+    const estimatedCar = { ...newCar, CAR_NM: car.CAR_NM ?? '' };
+    return { ...result, car: estimatedCar, inputs: estimateWInputs({ ...estimatedCar, FOM_NM: car.FOM_NM }) };
 };
 export const fieldLabels = {
     TASK_CD: '업무구분', CARID_NO: '차대번호', REGIST_DATE: '등록예정일자', NUMPLATE_GB: '번호판지정 요구사항',
@@ -178,8 +180,12 @@ export const canEditW = (service = {}) =>
     && (!service.JUDGE_ST || ['RET', 'DEL'].includes(service.PROC_ST));
 
 const beforeReviewStates = ['P_REQ', 'PBEND', 'PREND', 'P_END'];
-export const canEditSubmittedW = ({ PROC_ST: proc, JUDGE_ST: judge } = {}) =>
+export const isBeforeWReview = ({ PROC_ST: proc, JUDGE_ST: judge } = {}) =>
     beforeReviewStates.includes(proc) && (!judge || beforeReviewStates.includes(judge));
+
+const submittedEditStates = [...beforeReviewStates, 'S_WAIT', 'REQ', 'S_REQ'];
+export const canEditSubmittedW = ({ PROC_ST: proc, JUDGE_ST: judge } = {}) =>
+    submittedEditStates.includes(proc) && (!judge || submittedEditStates.includes(judge));
 
 export const normalizeWData = (data = {}) => {
     const normalizeOwner = (defaults, owner = {}) => ({ ...defaults, ...owner,
@@ -216,8 +222,8 @@ export const requiredWFields = data => {
     const branchOptions = selectBranchRegistrationOptions(data.dsBranchList,
         data.dsService?.COMPANY_ID || data.dsUserInfo?.COMPANY_ID, data.dsService?.BRANCH_ID || data.dsUserInfo?.BRANCH_ID);
     if (branchOptions.CARP_POST_YN === 'Y') fields.push(['dsNewCar', 'CARP_ADDRESS']);
-    // 제작증에서 채우는 대표소유자 정보는 일반 리스의 명의자인 리스사만 신청 전에 요구한다.
     if (normalLease) ['BASE_BRANCH_ID', 'OWNER_NM', 'REG_NO', 'ADDRESS'].forEach(name => fields.push(['dsNewCar', name]));
+    else fields.push(['dsNewCar', 'OWNER_NM']);
     if (n.REG_GB === 'B' && !(n.TASK_CD === 'LEASE' && n.PROC_CD === 'C')) fields.push(['dsNewCar', 'BIZ_NO']);
     if (gradeTargets.includes(n.NTAX_TRGET_CD)) fields.push(['dsNewCar', 'NTAX_TRGET_GR_CD']);
     if (n.NTAX_TRGET_CD && n.NTAX_TRGET_CD !== '00') fields.push(['dsNewCar', 'NTAX_WHO']);
@@ -312,10 +318,16 @@ export const validateW = (data, action = 'SAVE') => {
         for (const [name, label] of Object.entries({ REG_NO: '사업자번호', COMPANY_NM: '상호명', NAME: '대표자명', ADDR: '주소', BUSINESS_TYPE: '업태', INDUSTRY_TYPE: '업종', MAIL1: '이메일' })) {
             if (blank(t[name])) return error('dsTaxReceipt', name, `세금계산서 ${label}를 입력해 주세요.`);
         }
-        if (digits(t.REG_NO).length !== 10 || !email(t.MAIL1) || (t.MAIL2 && !email(t.MAIL2))) return error('dsTaxReceipt', 'REG_NO', '세금계산서 사업자번호와 이메일을 확인해 주세요.');
+        if (digits(t.REG_NO).length !== 10) return error('dsTaxReceipt', 'REG_NO', '세금계산서 사업자번호 10자리를 확인해 주세요.');
+        if (!email(t.MAIL1.trim())) return error('dsTaxReceipt', 'MAIL1', '세금계산서 이메일을 확인해 주세요.');
+        if (!blank(t.MAIL2) && !email(t.MAIL2.trim())) return error('dsTaxReceipt', 'MAIL2', '세금계산서 추가 이메일을 확인해 주세요.');
     } else if (t.GUBUN === 'CASH') {
-        if (t.REG_NO ? digits(t.REG_NO).length !== 10 : !/^\d{9,11}$/.test(digits(t.PHONE_NO))) return error('dsTaxReceipt', 'PHONE_NO', '현금영수증 휴대폰번호 또는 사업자번호를 확인해 주세요.');
-    } else if (t.GUBUN) return error('dsTaxReceipt', 'GUBUN', '증빙 종류를 확인해 주세요.');
+        if (!blank(t.REG_NO)) {
+            if (digits(t.REG_NO).length !== 10) return error('dsTaxReceipt', 'REG_NO', '현금영수증 사업자번호 10자리를 확인해 주세요.');
+        } else if (!/^\d{9,11}$/.test(digits(t.PHONE_NO))) {
+            return error('dsTaxReceipt', 'PHONE_NO', '현금영수증 휴대폰번호 또는 사업자번호를 확인해 주세요.');
+        }
+    } else return error('dsTaxReceipt', 'GUBUN', '수수료 증빙 종류를 선택해 주세요.');
     return null;
 };
 

@@ -10,16 +10,17 @@ import ErpField from '../common/ErpField';
 import ErpSection from '../common/ErpSection';
 import CommonSelect from '../common/CommonSelect';
 import AddressSearchModal from '../common/AddressSearchModal';
-import NumberPlateModal from './NumPlateSelectModal';
+import Wb001PlateModal from './Wb001PlateModal';
 import { isWb001ReceiptReady } from './Wb001PaymentReceipt';
 import WaNewcarAttachModal from '../../wa/pages/newcar/WaNewcarAttachModal';
 import { getAttachPolicy, getNtaxAttachPolicy, SIGN_DOC } from '../../policy/attachPolicy';
 import { initialOwnerInfo1 } from './newcarInitial';
-import { applyWOwnerDefaults, calculateWEstimate, canEditSubmittedW, canEditW, estimateWInputs, exemptionWGrade, fieldLabels, formatWBusinessNo, formatWPhoneNo, gradeTargets, hasWActualCharge, isWCorporatePlateTarget, leaseCompanyBase, leaseCompanyName, normalizeWData, pdfWChanges, requiredWFields, selectWLeaseCompany, validateW, withWb001PlateFee } from './newcarRequestW';
+import { applyWOwnerDefaults, calculateWEstimate, canEditSubmittedW, canEditW, estimateWInputs, exemptionWGrade, fieldLabels, formatWBusinessNo, formatWPhoneNo, gradeTargets, hasWActualCharge, isBeforeWReview, isWCorporatePlateTarget, leaseCompanyBase, leaseCompanyName, normalizeWData, pdfWChanges, requiredWFields, selectWLeaseCompany, validateW, withWb001PlateFee } from './newcarRequestW';
 import { EXEMPTION_GRADE_CODES_BY_TARGET, formatAmount } from '../../wa/pages/newcar/newcarAmountCalculator';
 import './NewcarRequest.css';
 
 const REQUEST_PATH = '/newcar/newcar-request-w';
+const SHOW_PLATE_SELECTION_BUTTON = false;
 const refundFields = ['RT_BANK_CD', 'RETURN_NO', 'RETURN_NM'];
 const submittedTaxFields = ['GUBUN', 'REG_NO', 'NAME', 'COMPANY_NM', 'PHONE_NO', 'ADDR', 'ADDR_DT', 'POST_NO',
     'BUSINESS_TYPE', 'INDUSTRY_TYPE', 'MAIL1', 'MAIL2'];
@@ -28,20 +29,27 @@ const codeGroups = ['SGB', 'PR_ST', 'JG_ST', 'TASK', 'BOND', 'NTTCD', 'NTTGR', '
 // WB001 감면 첨부 안내 제외 코드: 00=미적용, 09=교환자동차, 12=JSA 거주자.
 // 추가로 안내를 생략할 대상은 아래 목록에 NTTCD 코드 문자열만 추가한다. 서류 정책·계산에는 영향을 주지 않는다.
 const NTAX_GUIDE_EXCLUDED_CODES = new Set(['00', '09', '12']);
-const cashCertificateFields = ['CARID_NO', 'CAR_NM', 'OWNER_NM', 'REG_NO', 'ADDRESS'];
+const cashCertificateFields = ['CARID_NO', 'CAR_NM', 'REG_NO', 'ADDRESS'];
 // v2.2 14·16페이지의 사전 입력 색상은 신청 필수값 검증과 별도로 표시한다.
 const leaseRequiredFields = ['TASK_CD', 'BUY_AMT', 'REGIST_DATE', 'FOM_NM', 'LINK_ID', 'NTAX_TRGET_CD', 'BOND_DC',
     'PAY_NM', 'PAY_HP_NO', 'RETURN_NM', 'RT_BANK_CD', 'RETURN_NO', 'MPHONE_NO'];
 const normalLeaseContractorFields = ['DEBTOR_NM', 'DEBTOR_GB', 'DEBTOR_TEL_NO', 'DEBTOR_REG_NO'];
-const userLeaseRequiredFields = ['RATIO_NO', 'REG_GB', 'BASE_ADDRESS', 'IMSIGV_DT'];
+const ownerTypeLabels = { R: '개인(개인사업자 포함)', B: '법인사업자', F: '외국인' };
+const userLeaseRequiredFields = ['RATIO_NO', 'REG_GB', 'OWNER_NM', 'BASE_ADDRESS', 'IMSIGV_DT'];
 const corporatePlateHelp = '공급가액(VAT 미포함) 8천만원 이상 법인 소유 차량은 법인번호판을 선택해 주세요. (리스의 경우 리스계약자가 법인이면 법인번호판 확인 필요)';
 const nstHelp = 'NST 번호는 STS 화면 상세정보 [요약]-[차량 세부 정보]-[추가 정보 보기] 클릭 시 확인 가능합니다.\n\n앞 6자리 숫자를 입력해 주세요.\n\n예시) 17431312-KR1 → 174313';
 const baseAddressHelp = '등록증에 들어갈 주소를 입력해주세요.\n- 개인(개인사업자) : 소유자주소 입력\n- 법인 : 지점 등 소유자주소(본점주소)와 상이한 경우 해당 주소 입력';
 const certificateVehicleFields = ['CAR_NM', 'CARID_NO', 'BUY_AMT', 'MADE_DT', 'REGIST_DATE'];
 const certificateOwnerFields = ['OWNER_NM', 'REG_GB', 'REG_NO', 'RATIO_NO', 'ADDRESS', 'ADDRESS_DT', 'POST_NO', 'BASE_ADDRESS', 'BASE_ADDRESS_DT', 'BASE_POST_NO'];
 const certificateJointFields = ['DEBTOR_NM', 'DEBTOR_GB', 'DEBTOR_REG_NO', 'DEBTOR_RATIO', 'DEBTOR_ADDR', 'DEBTOR_ADDR_DT', 'DEBTOR_ROAD_CD'];
-const submittedCertificateFields = ['CARID_NO', 'CAR_NM', 'MADE_DT', 'OWNER_NM', 'REG_NO', 'ADDRESS', 'ADDRESS_DT', 'POST_NO'];
+const submittedCertificateFields = ['CARID_NO', 'CAR_NM', 'BUY_AMT', 'MADE_DT', 'OWNER_NM', 'REG_NO', 'ADDRESS', 'ADDRESS_DT', 'POST_NO'];
 const certificateReviewFields = ['CARID_NO', 'BUY_AMT', 'REGIST_DATE', 'OWNER_NM', 'REG_NO'];
+const manualFields = [
+    ['carName', '차명'], ['carIdNo', '차대번호', 'text', '[A-HJ-NPR-Za-hj-npr-z0-9]{17}'],
+    ['manufactureDate', '제작연월일', 'date'], ['firstTransferDate', '최초양도연월일', 'date'],
+    ['supplyAmount', '공급가액(원)', 'text', '[1-9][0-9]{0,11}'], ['ownerName', '성명 / 상호', 'text', '[^,，]+'],
+    ['ownerRegNo', '등록번호', 'text', '[0-9]{6}-?[0-9]{7}'], ['ownerAddress', '소유자 주소']
+];
 const certificateCompareValue = (name, value) => {
     const text = String(value ?? '').trim();
     if (name === 'BUY_AMT') {
@@ -55,7 +63,7 @@ const certificateCompareValue = (name, value) => {
 const certificateLabels = { CAR_NM: '차명', OWNER_NM: '성명 / 상호', DEBTOR_NM: '성명 / 상호', DEBTOR_GB: '등록구분', DEBTOR_REG_NO: '등록번호',
     RATIO_NO: '소유 비율', DEBTOR_RATIO: '소유 비율', ADDRESS: '주소', DEBTOR_ADDR: '주소', ADDRESS_DT: '상세주소',
     BASE_ADDRESS: '사용본거지', BASE_ADDRESS_DT: '사용본거지 상세주소', BASE_POST_NO: '사용본거지 우편번호',
-    DEBTOR_ADDR_DT: '상세주소', POST_NO: '우편번호', DEBTOR_ROAD_CD: '우편번호', MADE_DT: '최초등록일' };
+    DEBTOR_ADDR_DT: '상세주소', POST_NO: '우편번호', DEBTOR_ROAD_CD: '우편번호', MADE_DT: '제작연월일' };
 const previewValue = (name, value, codes) => {
     if (value === null || value === undefined || value === '') return '-';
     if (['REG_GB', 'DEBTOR_GB'].includes(name)) return { R: '개인', B: '법인' }[value] || value;
@@ -68,6 +76,12 @@ const previewValue = (name, value, codes) => {
     return value;
 };
 ModuleRegistry.registerModules([AllCommunityModule]);
+const nstFields = {
+    MADE_YY: '연식', GETIN_NO: '승차정원', CAR_CC: '배기량', FUEL_CD: '사용연료', CAR_KD: '차종',
+    FOM_NM: '원동기형식', SPMNNO: '형식승인번호', COLOR_GB: '색상 구분', MULTI_PURPOSE_YN: '다목적차량',
+    CARLENGTH: '길이(mm)', CARWIDTH: '너비(mm)', CARHEIGHT: '높이(mm)', CARPAYLOAD: '적재량(kg)',
+    CARWEIGHT: '중량(kg)', CAR_US_KD: '용도', CAR_KD_CD: '차종코드', CAR_CD: '차량코드', LOW_POLLUTION_YN: '저공해'
+};
 const paymentColumns = [
     { headerName: '결제종류', field: 'PAY_KD', width: 150, valueFormatter: p => payLabels[p.value] || p.value },
     { headerName: '전자납부번호(가상계좌)', field: 'VBANK_NO', flex: 1 },
@@ -87,7 +101,8 @@ const NewcarRequest_W = () => {
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const [nstMessage, setNstMessage] = useState('');
-    const [ambiguousNst, setAmbiguousNst] = useState('');
+    const [nstChoices, setNstChoices] = useState(null);
+    const [pickedSpec, setPickedSpec] = useState('');
     const [imageUploadEnabled, setImageUploadEnabled] = useState(false);
     useEffect(() => {
         let active = true;
@@ -97,6 +112,8 @@ const NewcarRequest_W = () => {
         return () => { active = false; };
     }, []);
     const [modal, setModal] = useState('');
+    const [platePopup, setPlatePopup] = useState(null);
+    const [expiredPlateId, setExpiredPlateId] = useState('');
     const [secondOwner, setSecondOwner] = useState(false);
     const [directEmail, setDirectEmail] = useState([false, false]);
     const [addressTarget, setAddressTarget] = useState(null);
@@ -105,6 +122,7 @@ const NewcarRequest_W = () => {
     const [estimatePreview, setEstimatePreview] = useState(null);
     const [confirmedEstimate, setConfirmedEstimate] = useState(null);
     const [paperUrl, setPaperUrl] = useState('');
+    const paperFrame = useRef(null);
     const loadedKey = useRef('');
     const loadedData = useRef(null);
     const savingRef = useRef(false);
@@ -120,6 +138,7 @@ const NewcarRequest_W = () => {
     const isCashPurchase = car.TASK_CD === 'NORML' && car.PROC_CD === 'I';
     const isNormalLease = car.TASK_CD === 'LEASE' && car.PROC_CD === 'I';
     const isUserLease = car.TASK_CD === 'LEASE' && car.PROC_CD === 'C';
+    const isChoosingPurchaseType = !car.TASK_CD || (car.TASK_CD === 'LEASE' && !isNormalLease && !isUserLease);
     const leaseBases = data.dsBaseList || [];
     const selectedLease = leaseBases.find(row => String(row.BASE_ID) === String(car.BASE_BRANCH_ID));
     const selectedLeaseBase = isUserLease ? leaseCompanyBase(leaseBases, selectedLease) : undefined;
@@ -133,9 +152,20 @@ const NewcarRequest_W = () => {
     const canEditSubmitted = Boolean(service.SERVICE_ID) && data.dsUserInfo.COMPANY_ID === 'WB001' && !busy
         && canEditSubmittedW(service);
     const canEditLimitedFields = editable || canEditSubmitted;
+    const linked = Boolean(detach.NUMPLATE_MSG_TOKEN);
+    const waitSeconds = detach.SP_WAIT_SECONDS;
+    useEffect(() => {
+        setExpiredPlateId('');
+        if (waitSeconds == null || !service.SERVICE_ID || car.REQ_CAR_NO) return;
+        const timer = setTimeout(() => setExpiredPlateId(service.SERVICE_ID), Number(waitSeconds) * 1000);
+        return () => clearTimeout(timer);
+    }, [service.SERVICE_ID, waitSeconds, car.REQ_CAR_NO]);
+    const canTakeOver = linked && waitSeconds != null && !car.REQ_CAR_NO
+        && (Number(waitSeconds) === 0 || expiredPlateId === service.SERVICE_ID);
+    const canPickPlate = linked ? (editable || (canEditSubmitted && isBeforeWReview(service))) && canTakeOver : editable;
     const submittedCertificate = ['P_REQ', 'PREND', 'P_END'].includes(service.PROC_ST);
-    const compareCertificate = data.dsUserInfo.COMPANY_ID === 'WB001' && !submittedCertificate;
-    const vinMismatch = compareCertificate && preview && certificateCompareValue('CARID_NO', car.CARID_NO)
+    const compareCertificate = data.dsUserInfo.COMPANY_ID === 'WB001';
+    const vinMismatch = compareCertificate && preview?.values && certificateCompareValue('CARID_NO', car.CARID_NO)
         && certificateCompareValue('CARID_NO', car.CARID_NO) !== preview.values.dsNewCar.CARID_NO;
     const canUploadCertificate = data.dsUserInfo.COMPANY_ID === 'WB001' && !busy
         && (submittedCertificate || (editable && ['INPUT', 'SAV'].includes(service.PROC_ST || 'INPUT')));
@@ -221,10 +251,10 @@ const NewcarRequest_W = () => {
         if (gf.isMinor(number)) gf.alert('[첨부서류] 버튼을 눌러 미성년자 등록 서류를 첨부해 주세요.', '첨부서류 요청');
     };
 
-    const load = useCallback(async (id = '') => {
+    const load = useCallback(async (id = '', specKey = '') => {
         nstLookup.current?.abort();
         nstApplied.current = null;
-        setAmbiguousNst('');
+        setNstChoices(null);
         setNstMessage('');
         setBusy(true); setMessage('');
         try {
@@ -234,6 +264,7 @@ const NewcarRequest_W = () => {
             if (next.dsUserInfo.COMPANY_ID !== 'WB001') throw new Error('WB001 담당자만 사용할 수 있습니다.');
             if (!id) Object.assign(next.dsNewCar, { TASK_CD: '', PROC_CD: '' });
             const car = next.dsNewCar;
+            if (specKey) car.NST_SPEC_KEY = specKey;
             if (canEditW(next.dsService) && car.TASK_CD === 'LEASE' && car.PROC_CD === 'C' && car.BASE_BRANCH_ID) {
                 next.dsNewCar = applyWOwnerDefaults(car, car, '', next.dsOwnerInfo.DEBTOR_TEL_NO);
             }
@@ -274,6 +305,10 @@ const NewcarRequest_W = () => {
     };
     const save = async (action = 'SAVE', supplied = data, requestEstimate = null) => {
         if (savingRef.current || !editable) return false;
+        if (action === 'REQUEST' && detach.SP_LOOKED_UP === 'Y' && !supplied.dsNewCar.REQ_CAR_NO) {
+            gf.alert('차량번호 조회 이력이 있습니다. 차량번호를 선택한 후 신청해 주세요.');
+            return false;
+        }
         const nst = supplied.dsNewCar.FOM_NM ?? '';
         if (action !== 'DELETE' && nst && nst !== loadedData.current?.dsNewCar.FOM_NM && !/^[0-9]{6}$/.test(nst)) {
             focusError({ key: 'dsNewCar', name: 'FOM_NM', message: 'NST는 숫자 6자리로 입력해 주세요.' });
@@ -311,18 +346,20 @@ const NewcarRequest_W = () => {
                 fields.forEach(name => { if (request[key][name] != null) request[key][name] = String(request[key][name]).replace(/\D/g, ''); });
             }
             const body = new FormData();
+            if (certificate?.manual && action !== 'DELETE') request.dsManualCertificate = certificate.manual;
             body.append('request', new Blob([JSON.stringify(request)], { type: 'application/json' })); body.append('action', action);
-            if (certificate && action !== 'DELETE') body.append('productionCertificate', certificate);
+            if (certificate && action !== 'DELETE') body.append('productionCertificate', certificate.file);
             const response = await axios.post('/api/newcar/w/process', body);
             if (!response.data?.success || Number(response.data?.data?.RESULT_CD) < 0) throw new Error(response.data?.data?.MESSAGE || '처리를 완료하지 못했습니다.');
             const id = response.data.data.SERVICE_ID;
             setData(previous => ({ ...previous, dsService: { ...previous.dsService, SERVICE_ID: id } }));
             setCertificate(null);
             loadedKey.current = `${id}:`; navigate(REQUEST_PATH, { replace: true, state: { receiptNo: id } });
-            const refreshed = await load(id);
+            const refreshed = await load(id, supplied.dsNewCar.NST_SPEC_KEY);
             if (refreshed && action === 'SAVE' && confirmedEstimate
                 && JSON.stringify(confirmedEstimate.inputs) === JSON.stringify(estimateWInputs(loadedData.current.dsNewCar))) setConfirmedEstimate(confirmedEstimate);
-            setMessage(refreshed ? (action === 'REQUEST' ? '신청되었습니다.' : action === 'DELETE' ? '삭제되었습니다.' : '저장되었습니다.')
+            if (action === 'REQUEST') setModal('requestComplete');
+            setMessage(refreshed ? (action === 'REQUEST' ? '' : action === 'DELETE' ? '삭제되었습니다.' : '저장되었습니다.')
                 : '처리는 완료됐지만 다시 조회하지 못했습니다. 새로고침해 주세요.');
             return true;
         } catch (error) { setMessage(error.response?.data?.message || error.message || '처리 중 오류가 발생했습니다.'); return false; }
@@ -359,6 +396,26 @@ const NewcarRequest_W = () => {
         } catch (error) { setMessage(error.response?.data?.message || error.message || '신청 후 정보를 저장하지 못했습니다.'); }
         finally { savingRef.current = false; setBusy(false); }
     };
+    // OCR과 수동입력은 동일한 비교 화면을 거친다. 신청 후에는 금액과 예정일을 수정하지 않는다.
+    const showCertificate = (file, extracted, manual = false) => {
+        let values = pdfWChanges(car, extracted, { compareVin: compareCertificate });
+        if (submittedCertificate) {
+            values = { dsNewCar: Object.fromEntries(Object.entries(values.dsNewCar)
+                .filter(([name]) => submittedCertificateFields.includes(name))) };
+        }
+        setMessage(''); setPreview({ file, values, manual: manual ? extracted : undefined }); setModal('pdf');
+    };
+    const submitManual = event => {
+        event.preventDefault();
+        const manual = Object.fromEntries(Array.from(new FormData(event.currentTarget), ([key, value]) => [key, value.trim()]));
+        if (Object.values(manual).some(value => !value)) return gf.alert('제작증 항목을 모두 입력해 주세요.');
+        manual.carIdNo = manual.carIdNo.toUpperCase();
+        manual.ownerRegNo = manual.ownerRegNo.replace('-', '');
+        const extracted = { ...manual, manufactureDate: manual.manufactureDate.replaceAll('-', ''),
+            firstTransferDate: manual.firstTransferDate.replaceAll('-', '') };
+        try { showCertificate(preview.file, extracted, true); }
+        catch (error) { gf.alert(error.message); }
+    };
     const selectPdf = async event => {
         const file = event.target.files?.[0]; event.target.value = '';
         if (!file || !canUploadCertificate || !checkCertificatePurchaseType()) return;
@@ -367,25 +424,26 @@ const NewcarRequest_W = () => {
         try {
             const body = new FormData(); body.append('file', file);
             const response = await axios.post('/api/newcar/pdf-extract', body);
-            if (!response.data?.success) throw new Error(response.data?.message || '제작증 추출에 실패했습니다.');
-            const values = pdfWChanges(car, response.data.data || {}, { compareVin: compareCertificate });
-            if (submittedCertificate) {
-                const changes = Object.fromEntries(Object.entries(values.dsNewCar)
-                    .filter(([name]) => submittedCertificateFields.includes(name)));
-                setMessage(''); setPreview({ file, values: { dsNewCar: changes } }); setModal('pdf');
+            if (compareCertificate && response.data?.manualEntry) {
+                setMessage(''); setPreview({ file }); setModal('manualCertificate');
                 return;
             }
-            // 제작증은 추출값을 미리 보여주고, 계산용 차량제원은 NST를 확정할 때 조회한다.
-            setMessage(''); setPreview({ file, values, accepted: {} }); setModal('pdf');
+            if (!response.data?.success) throw new Error(response.data?.message || '제작증 추출에 실패했습니다.');
+            showCertificate(file, response.data.data || {});
         } catch (error) { setMessage(error.response?.data?.message || error.message || 'PDF를 읽지 못했습니다.'); }
         finally { setBusy(false); }
     };
-    const saveSubmittedCertificate = async file => {
+    const saveSubmittedCertificate = async ({ file, values, manual }) => {
         if (savingRef.current || !canUploadCertificate) return;
         savingRef.current = true; setBusy(true); setMessage('');
         try {
             const body = new FormData();
-            body.append('request', new Blob([JSON.stringify({ dsService: { SERVICE_ID: service.SERVICE_ID } })], { type: 'application/json' }));
+            const confirmed = Object.fromEntries(['OWNER_NM', 'REG_NO']
+                .filter(name => differences.some(item => item.name === name))
+                .map(name => [name, certificateCompareValue(name, values.dsNewCar[name])]));
+            body.append('request', new Blob([JSON.stringify({
+                dsService: { SERVICE_ID: service.SERVICE_ID }, dsCertificateConfirmed: confirmed, dsManualCertificate: manual
+            })], { type: 'application/json' }));
             body.append('action', 'CERTIFICATE');
             body.append('productionCertificate', file);
             const response = await axios.post('/api/newcar/w/process', body);
@@ -393,9 +451,23 @@ const NewcarRequest_W = () => {
             setModal(''); setPreview(null);
             if (await load(service.SERVICE_ID)) setMessage('제작증을 반영했습니다.');
         } catch (error) {
-            setMessage(error.response?.data?.message || error.message || '제작증을 반영하지 못했습니다.');
+            await gf.alert(error.response?.data?.message || error.message || '제작증을 반영하지 못했습니다.');
         } finally { savingRef.current = false; setBusy(false); }
     };
+    // 빨간 표시와 확인창은 같은 비교 결과를 쓴다. 주소 변경으로 비워지는 상세주소도 포함한다.
+    const differences = [];
+    if (modal === 'pdf' && preview && compareCertificate) {
+        for (const [record, fields] of Object.entries(preview.values)) {
+            for (const [name, value] of Object.entries(fields)) {
+                if (['BUBJUNG_CD', 'ADDR_INFO'].includes(name)) continue;
+                const before = certificateCompareValue(name, data[record][name]);
+                if (before && before !== certificateCompareValue(name, value)) {
+                    const owner = record === 'dsOwnerInfo' ? '공동소유자 ' : record === 'dsOwnerInfo1' ? '공동소유자 2 ' : '';
+                    differences.push({ record, name, label: owner + (certificateLabels[name] || fieldLabels[name] || name) });
+                }
+            }
+        }
+    }
     const showEstimate = async (requestOnConfirm = false) => {
         if (!editable || savingRef.current) return false;
         if (hasWActualCharge(data.dsPaymentList)) {
@@ -430,7 +502,9 @@ const NewcarRequest_W = () => {
             setModal('estimate');
             return true;
         } catch (error) {
-            if (error.response?.status === 409) setAmbiguousNst(car.FOM_NM);
+            if (error.response?.status === 409 && error.response.data?.message?.includes('NST')) {
+                await lookupNst(car.FOM_NM, car.NUMPLATE_GB ?? '');
+            }
             setMessage(error.response?.data?.message || error.message || '예상금액을 계산하지 못했습니다.');
             return false;
         } finally { savingRef.current = false; setBusy(false); }
@@ -454,6 +528,9 @@ const NewcarRequest_W = () => {
     const showNumber = async () => {
         if (!service.SERVICE_ID) { setMessage('저장 후 번호를 선택할 수 있습니다.'); return; }
         if (!car.NUMPLATE_GB) { focusError({ key: 'dsNewCar', name: 'NUMPLATE_GB', message: '번호판 종류를 선택해 주세요.' }); return; }
+        if (!canPickPlate) return;
+        if (!linked && detach.SP_LOOKED_UP !== 'Y' && !await gf.confirm(
+            '차량번호를 조회하면 신청 후 고객에게 번호선택 안내 문자가 발송되지 않습니다.\n조회 후에는 차량번호를 선택해야 신청할 수 있습니다.\n\n차량번호를 조회하시겠습니까?')) return;
         let next = data;
         if (car.REQ_CAR_NO) {
             if (!await gf.confirm(`선택된 번호 ${car.REQ_CAR_NO}를 해제하고 다시 선택하시겠습니까?`)) return;
@@ -468,18 +545,47 @@ const NewcarRequest_W = () => {
         const changed = ['CARID_NO', 'NUMPLATE_GB', 'TASK_CD', 'PROC_CD'].some(key => previous?.dsNewCar[key] !== car[key])
             || ['HOLE_YN', 'SEAL_YN'].some(key => previous?.dsCarNoDetach[key] !== detach[key]);
         if (changed && (!await gf.confirm('번호선택 조건이 변경되었습니다. 작성 내용을 저장한 뒤 번호를 조회하시겠습니까?') || !await save('SAVE', next))) return;
-        setModal('number');
-    };
-    const showPaper = async () => {
-        if (!service.SERVICE_ID) { setMessage('저장된 신청건의 등록증을 확인할 수 있습니다.'); return; }
         setBusy(true);
         try {
-            const response = await axios.get('/api/newcar/w/carpaper', { params: { serviceId: service.SERVICE_ID }, responseType: 'blob' });
-            setPaperUrl(URL.createObjectURL(response.data)); setModal('paper');
+            const { data: response } = await axios.post('/api/newcar/w/plates',
+                { SERVICE_ID: service.SERVICE_ID, action: 'OPEN' });
+            if (!response.success) throw new Error(response.message);
+            if (response.data.direct) update('dsCarNoDetach', 'SP_LOOKED_UP', 'Y');
+            setPlatePopup(response.data);
         } catch (error) {
-            let text = '등록증 파일이 준비되지 않았거나 조회 권한이 없습니다.';
-            if (error.response?.data?.text) { try { text = JSON.parse(await error.response.data.text()).message || text; } catch {} }
-            setMessage(text);
+            gf.alert(error.response?.data?.message || error.message || '번호판을 조회하지 못했습니다.');
+        } finally { setBusy(false); }
+    };
+    const showPaper = async (tiff = false) => {
+        const registered = new Date(`${service.JUDGE_DT}T00:00:00`);
+        if (!service.SERVICE_ID || Number.isNaN(registered.getTime()) || registered > new Date()) {
+            return gf.alert('등록이 완료되면 등록증 다운로드가 가능합니다.');
+        }
+        // 등록일로부터 7일째까지 허용하고 8일째 자정부터 제한한다.
+        const expires = new Date(registered);
+        expires.setDate(expires.getDate() + 8);
+        if (Date.now() >= expires.getTime()) return gf.alert('등록일로부터 7일까지만 등록증 다운로드가 가능합니다.');
+        setBusy(true);
+        try {
+            const endpoint = tiff ? '/api/newcar/w/carpaper/tif' : '/api/newcar/w/carpaper';
+            const { data: file } = await axios.get(endpoint, { params: { serviceId: service.SERVICE_ID }, responseType: 'blob' });
+            if (!file.size || file.type !== (tiff ? 'image/tiff' : 'application/pdf')) {
+                return gf.alert('등록증 파일을 불러올 수 없습니다.');
+            }
+            const url = URL.createObjectURL(file);
+            if (tiff) {
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `${car.CAR_NO}.tif`;
+                link.click();
+                URL.revokeObjectURL(url);
+            } else {
+                setPaperUrl(url); setModal('paper');
+            }
+        } catch (error) {
+            if (error.response?.status === 404) return gf.alert('해당 등록증 파일을 찾을 수 없습니다.');
+            if (error.response?.status === 403) return gf.alert('등록증 조회 권한이 없습니다.');
+            gf.alert(tiff ? '등록증 TIF 저장 중 오류가 발생했습니다.' : '등록증 미리보기를 불러오는 중 오류가 발생했습니다.');
         } finally { setBusy(false); }
     };
     const selectAddress = address => {
@@ -518,18 +624,24 @@ const NewcarRequest_W = () => {
         const applied = nstApplied.current;
         const restorePlate = applied?.plateBefore != null && !car.REQ_CAR_NO && !car.CAR_NO;
         nstApplied.current = null;
-        setAmbiguousNst('');
+        setNstChoices(null);
         setNstMessage('');
         setConfirmedEstimate(null);
         setData(previous => {
             const current = previous.dsNewCar;
             return { ...previous, dsNewCar: { ...current, FOM_NM: nst, LOW_POLLUTION_KD: '',
-                MADE_YY: '', GETIN_NO: '',
-                ...(applied && current.CAR_NM === applied.name ? { CAR_NM: '' } : {}),
+                MADE_YY: '', GETIN_NO: '', NST_SPEC_KEY: '',
+                ...(current.NST_SPEC_KEY ? { CAR_CC: '', CAR_KD: '', CAR_KD_CD: '', FUEL_CD: '', FM_NM: '', COLOR_GB: '', SPMNNO: '' } : {}),
                 ...(restorePlate && !current.REQ_CAR_NO && !current.CAR_NO
                     ? { NUMPLATE_GB: applied.plateBefore } : {}) } };
         });
         if (nst.length !== 6) return;
+        await lookupNst(nst, restorePlate ? applied.plateBefore : (car.NUMPLATE_GB ?? ''));
+    };
+
+    const lookupNst = async (nst, plateBefore) => {
+        nstLookup.current?.abort();
+        setNstMessage('');
         const request = new AbortController();
         nstLookup.current = request;
         const selectionVersion = plateGuide.current.selectionVersion;
@@ -540,30 +652,40 @@ const NewcarRequest_W = () => {
             if (request.signal.aborted) return;
             if (!result?.success) throw new Error('NST 조회 실패');
             const spec = result.data || {};
-            const name = spec.CAR_NM;
-            const fuel = String(spec.FUEL_CD ?? '').trim().toLowerCase();
-            if (spec.SPEC_AMBIGUOUS) {
-                setAmbiguousNst(nst);
-                setNstMessage('같은 NST의 제원이 여러 건입니다. 차명, 연식, 승차정원을 확인해 주세요.');
-            } else if (!name) setNstMessage(`NST ${nst}에 해당하는 차량제원이 없습니다.`);
-            // 번호를 선택하기 전에는 법인 필름을 우선하고, 그 외에는 연료별 기본값을 사용한다.
-            const plateBefore = restorePlate ? applied.plateBefore : (car.NUMPLATE_GB ?? '');
-            const basePlate = ['e', 'q', 'r'].includes(fuel) ? '7' : 'F';
-            const setDefaultPlate = Boolean(name && fuel && !car.REQ_CAR_NO && !car.CAR_NO
-                && selectionVersion === plateGuide.current.selectionVersion);
-            if (name) nstApplied.current = { name, nst, basePlate, plateBefore: setDefaultPlate ? plateBefore : null };
-            setData(previous => {
-                const current = previous.dsNewCar;
-                if (current.FOM_NM !== nst) return previous;
-                const useDefaultPlate = setDefaultPlate && (current.NUMPLATE_GB ?? '') === plateBefore
-                    && !current.REQ_CAR_NO && !current.CAR_NO;
-                return { ...previous, dsNewCar: { ...current, LOW_POLLUTION_KD: spec.LOW_POLLUTION_KD ?? '',
-                    ...(name ? { CAR_NM: name } : {}),
-                    ...(useDefaultPlate ? { NUMPLATE_GB: isWCorporatePlateTarget(previous) ? 'FG' : basePlate } : {}) } };
-            });
+            const context = { nst, plateBefore, selectionVersion, LOW_POLLUTION_KD: spec.LOW_POLLUTION_KD };
+            if (spec.SPEC_OPTIONS?.length) {
+                setNstChoices({ ...context, options: spec.SPEC_OPTIONS });
+                setPickedSpec(spec.SPEC_OPTIONS.some(row => row.NST_SPEC_KEY === car.NST_SPEC_KEY) ? car.NST_SPEC_KEY : '');
+                setModal('nst');
+                return;
+            }
+            applyNst(spec, context);
+            if (!spec.CAR_NM) setNstMessage(`NST ${nst}에 해당하는 차량제원이 없습니다.`);
         } catch {
             if (!request.signal.aborted) setNstMessage('NST 차량제원을 조회하지 못했습니다.');
         }
+    };
+
+    const applyNst = (spec, { nst, plateBefore, selectionVersion, LOW_POLLUTION_KD }) => {
+        const name = spec.CAR_NM;
+        const fuel = String(spec.FUEL_CD ?? '').trim().toLowerCase();
+        setNstMessage('');
+        setConfirmedEstimate(null);
+        // 번호를 선택하기 전에는 법인 필름을 우선하고, 그 외에는 연료별 기본값을 사용한다.
+        const basePlate = ['e', 'q', 'r'].includes(fuel) ? '7' : 'F';
+        const setDefaultPlate = Boolean(name && fuel && !car.REQ_CAR_NO && !car.CAR_NO
+            && selectionVersion === plateGuide.current.selectionVersion);
+        if (name) nstApplied.current = { nst, basePlate, plateBefore: setDefaultPlate ? plateBefore : null };
+        setData(previous => {
+            const current = previous.dsNewCar;
+            if (current.FOM_NM !== nst) return previous;
+            const useDefaultPlate = setDefaultPlate && (current.NUMPLATE_GB ?? '') === plateBefore
+                && !current.REQ_CAR_NO && !current.CAR_NO;
+            return { ...previous, dsNewCar: { ...current, LOW_POLLUTION_KD: LOW_POLLUTION_KD ?? '', NST_SPEC_KEY: spec.NST_SPEC_KEY ?? '',
+                ...(spec.NST_SPEC_KEY ? Object.fromEntries(['MADE_YY', 'GETIN_NO', 'CAR_CC', 'CAR_KD',
+                    'CAR_KD_CD', 'FUEL_CD', 'FM_NM', 'COLOR_GB', 'SPMNNO'].map(key => [key, spec[key] ?? ''])) : {}),
+                ...(useDefaultPlate ? { NUMPLATE_GB: isWCorporatePlateTarget(previous) ? 'FG' : basePlate } : {}) } };
+        });
     };
 
     const control = (key, name, label = fieldLabels[name], options = {}) => {
@@ -572,10 +694,12 @@ const NewcarRequest_W = () => {
         const { group, readOnly = false, type = 'text', options: selectOptions, placeholder, disabled = false, textClass, className = '', inputWidth } = options;
         const needed = required.some(([record, fieldName]) => record === key && fieldName === name);
         const isAuto = isCashPurchase && key === 'dsNewCar' && cashCertificateFields.includes(name);
-        const highlightRequired = isCashPurchase
+        const highlightPurchaseChoice = isChoosingPurchaseType && key === 'dsNewCar'
+            && (name === 'TASK_CD' || (name === 'PROC_CD' && car.TASK_CD === 'LEASE'));
+        const highlightRequired = !isChoosingPurchaseType && (isCashPurchase
             ? needed && !isAuto && !['NUMPLATE_GB', 'HOLE_YN', 'SEAL_YN'].includes(name)
             : leaseRequiredFields.includes(name) || (isUserLease && userLeaseRequiredFields.includes(name))
-                || (key === 'dsOwnerInfo' && (isNormalLease ? normalLeaseContractorFields.includes(name) : name === 'DEBTOR_TEL_NO'));
+                || (key === 'dsOwnerInfo' && (isNormalLease ? normalLeaseContractorFields.includes(name) : name === 'DEBTOR_TEL_NO')));
         // 선택 전에는 다른 리스구분에서 남은 계약자 정보가 리스사 입력칸에 보이지 않게 한다.
         const value = isUserLease && key === 'dsOwnerInfo' && !car.BASE_BRANCH_ID ? '' : (data[key]?.[name] ?? '');
         const registration = ['REG_NO', 'DEBTOR_REG_NO'].includes(name);
@@ -588,16 +712,21 @@ const NewcarRequest_W = () => {
         const ratio = ['RATIO_NO', 'DEBTOR_RATIO'].includes(name);
         const numeric = registration || business || phone;
         // WB001 소유자 구분은 화면 표시명만 변경하고 공통코드·저장값은 그대로 유지한다.
-        const filteredOptions = group === 'REGGB'
-            ? (selectOptions || codes.REGGB || []).filter(row => !['사업자', '기타'].includes(row.CODE_NM))
-                .map(row => ({ ...row, CODE_NM: {
-                    R: isUserLease ? '개인(개인사업자)' : '개인(내국인)', F: isUserLease ? '외국인' : '개인(외국인)', B: '법인사업자'
-                }[row.CODE_ID] || row.CODE_NM })) : selectOptions;
+        let filteredOptions = selectOptions;
+        if (group === 'REGGB') {
+            const representative = key === 'dsNewCar' && name === 'REG_GB';
+            const labels = representative ? ownerTypeLabels : {
+                R: isUserLease ? '개인(개인사업자)' : '개인(내국인)', F: isUserLease ? '외국인' : '개인(외국인)', B: '법인사업자'
+            };
+            filteredOptions = (selectOptions || codes.REGGB || [])
+                .filter(row => representative ? labels[row.CODE_ID] || row.CODE_ID === value : !['사업자', '기타'].includes(row.CODE_NM))
+                .map(row => ({ ...row, CODE_NM: labels[row.CODE_ID] || row.CODE_NM }));
+        }
         const props = { name, 'aria-label': options.ariaLabel || label, 'data-record': key,
             value: business ? formatWBusinessNo(value) : registration ? gf.formatRegNo(String(value).replace(/\D/g, ''))
                 : phone ? formatWPhoneNo(value) : ['PREREG_AMT', 'TOTAL_AMT', 'RT_AMT'].includes(name) ? Number(value || 0).toLocaleString()
                 : ['BUY_AMT', 'STANDARD_AMT'].includes(name) && value !== '' ? Number(value).toLocaleString() : value,
-            className: `erp-input ${highlightRequired ? 'w-required' : ''} ${isAuto ? 'w-auto' : ''} ${className}`,
+            className: `erp-input ${highlightRequired ? 'w-required' : ''} ${isAuto ? 'w-auto' : ''} ${highlightPurchaseChoice ? 'w-purchase-choice' : ''} ${className}`,
             style: inputWidth ? { width: inputWidth, flex: `0 1 ${inputWidth}`, minWidth: 0 } : undefined,
             inputMode: numeric || account || ratio || name === 'FOM_NM' ? 'numeric' : undefined,
             onBlur: event => {
@@ -662,7 +791,7 @@ const NewcarRequest_W = () => {
             } };
         if (textClass) return <span aria-label={label} className={`${textClass} ${isAuto ? 'w-auto' : ''}`}>{value}</span>;
         return group ? <CommonSelect {...props} codes={codes} groupId={group} options={filteredOptions} placeholder={placeholder} disabled={readOnly || disabled || !fieldEditable} />
-            : <input {...props} type={phone ? 'tel' : type} readOnly={readOnly || disabled || !fieldEditable}
+            : <input {...props} autoComplete="off" type={phone ? 'tel' : type} readOnly={readOnly || disabled || !fieldEditable}
                 maxLength={name === 'CARID_NO' ? 17 : business ? 12 : registration ? 14 : phone ? 13 : options.maxLength} />;
     };
     const field = (key, name, label = fieldLabels[name], options = {}) => {
@@ -733,8 +862,9 @@ const NewcarRequest_W = () => {
             options: (codes.NUMGB || []).filter(row => ['F', '7', 'FG'].includes(row.CODE_ID)),
             after: <>{control('dsCarNoDetach', 'HOLE_YN', '천공 여부', { group: 'NHOLE', disabled: true })}
                 {control('dsCarNoDetach', 'SEAL_YN', '봉인 여부', { group: 'NSEAL', disabled: true })}</> })}
-        <ErpField span={2.5} labelWidth={null} label={
-            <button type="button" className="btn-erp sm dark" disabled={!editable} onClick={showNumber}>번호선택</button>
+        <ErpField span={2.5} labelWidth={null} label={SHOW_PLATE_SELECTION_BUTTON ?
+            <button type="button" className="btn-erp sm dark" disabled={!canPickPlate} onClick={showNumber}>번호선택</button>
+            : '차량번호'
         }>
             {control('dsNewCar', 'REQ_CAR_NO', '선택 차량번호', { readOnly: true })}
         </ErpField>
@@ -772,7 +902,7 @@ const NewcarRequest_W = () => {
         </select>
     </ErpField>;
 
-    return <div className={`new-reg-container newcar-request-w${isNormalLease || isUserLease ? ' w-lease-layout' : ''}${isNormalLease ? ' w-normal-lease' : ''}${isCashPurchase ? ' w-cash-purchase' : ''}`} ref={formRef}>
+    return <div className={`new-reg-container newcar-request-w newcar-request-wb001${isChoosingPurchaseType ? ' w-purchase-pending' : ''}${isNormalLease || isUserLease ? ' w-lease-layout' : ''}${isNormalLease ? ' w-normal-lease' : ''}${isCashPurchase ? ' w-cash-purchase' : ''}`} ref={formRef}>
         <div className="erp-toolbar"><div className="toolbar-left">
             <button type="button" className="btn-erp w-button w-button-sky" disabled={!canUploadCertificate}
                 onClick={() => { if (checkCertificatePurchaseType()) fileRef.current?.click(); }}>제작증 업로드</button>
@@ -781,7 +911,7 @@ const NewcarRequest_W = () => {
             <button type="button" className="btn-erp w-button w-button-green" disabled={busy || !isWb001ReceiptReady(service)}
                 onClick={() => window.open(`/newcar/wb001-receipt/${encodeURIComponent(service.SERVICE_ID)}`, 'wb001PaymentReceipt',
                     'width=1000,height=1200,left=200,top=50,resizable=yes,scrollbars=yes')}>납부영수증</button>
-            {branchOptions.CARP_SCAN_YN === 'Y' && <button type="button" className="btn-erp w-button w-button-green" disabled onClick={showPaper}>등록증 확인</button>}
+            {branchOptions.CARP_SCAN_YN === 'Y' && <button type="button" className="btn-erp w-button w-button-green" disabled={busy} onClick={() => showPaper()}>등록증 확인</button>}
             <input ref={fileRef} type="file" accept={imageUploadEnabled ? "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png" : "application/pdf,.pdf"} hidden onChange={selectPdf} aria-label={imageUploadEnabled ? '제작증 파일' : '제작증 PDF'} />
         </div><div className="toolbar-right">
             <button type="button" className="btn-erp w-button w-button-sky" disabled={!editable} onClick={() => save('REQUEST')}>신청</button>
@@ -795,8 +925,8 @@ const NewcarRequest_W = () => {
             }}>초기화</button>
         </div></div>
         {busy && <p className="w-state" role="status">처리 중입니다.</p>}
-        {message && <p className="w-message" role="alert">{message}</p>}
-        {nstMessage && <p className="w-message" role="alert">{nstMessage}</p>}
+        {message && modal !== 'tax' && <p className="w-message w-top-notice" role="alert">{message}</p>}
+        {nstMessage && <p className="w-message w-top-notice" role="alert">{nstMessage}</p>}
             {/* PPT 6페이지: 기본정보 7개 항목 한 줄 + 반려사유 한 줄. 등록일자는 현황 그리드와 같은 JUDGE_DT를 표시한다. */}
             <ErpSection isHeader className="w-basic-info"><div className="erp-row w-basic-fields">
                 {field('dsService', 'WORK_CD', '신청구분', { group: 'SGB', readOnly: true })}
@@ -822,18 +952,21 @@ const NewcarRequest_W = () => {
                                 options: car.TASK_CD === 'LEASE' ? [{ CODE_ID: 'I', CODE_NM: '일반' }, { CODE_ID: 'C', CODE_NM: '이용자명의' }]
                                     : [{ CODE_ID: 'I', CODE_NM: '해당 없음' }] })}
                             {field('dsNewCar', 'REGIST_DATE', '등록예정일자', { type: 'date' })}
-                            {field('dsNewCar', 'FOM_NM', 'NST', { className: 'w-required', maxLength: 6,
+                            {field('dsNewCar', 'FOM_NM', 'NST', { className: isChoosingPurchaseType ? '' : 'w-required', maxLength: 6,
                                 before: <button type="button" className="w-field-help" aria-label="NST 안내"
-                                    onClick={() => gf.alert(nstHelp, 'NST 안내')}>?</button> })}
+                                    onClick={() => gf.alert(nstHelp, 'NST 안내')}>?</button>,
+                                after: editable && /^\d{6}$/.test(car.FOM_NM || '') && <button type="button" className="btn-erp sm dark"
+                                    onClick={() => lookupNst(car.FOM_NM, car.NUMPLATE_GB ?? '')}>제원조회</button> })}
                         </div>
                         <div className="erp-row">
                             {field('dsNewCar', 'BUY_AMT', '공급가액(VAT제외)', { span: 3, className: 'text-right' })}
                             {field('dsNewCar', 'STANDARD_AMT', '시가표준액', { span: 3, readOnly: true, className: 'text-right' })}
-                            {field('dsNewCar', 'CAR_NM', '차명', { span: 6 })}
+                            {field('dsNewCar', 'CAR_NM', '차명', { span: 6, readOnly: true })}
                         </div>
-                        {ambiguousNst && ambiguousNst === car.FOM_NM && <div className="erp-row">
-                            {field('dsNewCar', 'MADE_YY', '연식', { span: 3, maxLength: 4 })}
-                            {field('dsNewCar', 'GETIN_NO', '승차정원', { span: 3, maxLength: 2 })}
+                        {car.NST_SPEC_KEY && <div className="erp-row">
+                            {field('dsNewCar', 'MADE_YY', '연식', { span: 3, readOnly: true })}
+                            {field('dsNewCar', 'GETIN_NO', '승차정원', { span: 3, readOnly: true })}
+                            {field('dsNewCar', 'CAR_CC', '배기량(cc)', { span: 3, readOnly: true })}
                         </div>}
                         <div className="erp-row w-plate-row">
                             {plateFields}
@@ -863,7 +996,8 @@ const NewcarRequest_W = () => {
             </div>
             <div className="tab-content">
             {tab === 'owner' ? <div role="tabpanel" aria-label="등록정보" className="owner-info-section"><div className="owner-split-layout">
-                <ErpSection title="대표 소유자 정보" className="owner-panel owner-main-panel">
+                <ErpSection title="대표 소유자 정보" className="owner-panel owner-main-panel"
+                    titleExtra={<strong className="w-owner-guide">외국인, 미성년자는 신청 전 증빙서류 필요!! (해당 시 증빙서류 첨부 : 등록번호 입력 후 우측 [첨부서류] 버튼 클릭)</strong>}>
                 {isCashPurchase ? <>
                     <div className="erp-row">
                         {field('dsNewCar', 'RATIO_NO', '대표소유자 비율(%)', { span: 4 })}
@@ -871,11 +1005,10 @@ const NewcarRequest_W = () => {
                         {field('dsNewCar', 'MPHONE_NO', '휴대폰번호', { span: 4 })}
                     </div>
                     <div className="erp-row w-cash-owner-registration">
-                        {field('dsNewCar', 'OWNER_NM', '대표소유자명', { span: 3.5 })}
-                        {field('dsNewCar', 'REG_GB', '구분', { span: 2.25, group: 'REGGB', ariaLabel: '대표소유자 구분' })}
+                        {field('dsNewCar', 'OWNER_NM', '대표소유자명', { span: 3 })}
+                        {field('dsNewCar', 'REG_GB', '구분', { span: 2.75, group: 'REGGB', ariaLabel: '대표소유자 구분' })}
                         {field('dsNewCar', 'REG_NO', '등록번호', { span: 3.25 })}
-                        {car.REG_GB === 'B' ? field('dsNewCar', 'BIZ_NO', '사업자번호', { span: 3 })
-                            : <span className="w-owner-guide">외국인·미성년자는 등록번호 사전 입력 필수</span>}
+                        {car.REG_GB === 'B' && field('dsNewCar', 'BIZ_NO', '사업자번호', { span: 3 })}
                     </div>
                 </> : isNormalLease ? <>
                 <div className="erp-row">
@@ -904,7 +1037,6 @@ const NewcarRequest_W = () => {
                 </div><div className="erp-row">
                     {field('dsNewCar', 'OWNER_NM', '대표소유자명', { span: 4 })}
                     {field('dsNewCar', 'REG_NO', '등록번호', { span: 5 })}
-                    <span className="w-owner-guide">외국인·미성년자는 등록번호 사전 입력 필수</span>
                 </div>
                 {car.REG_GB === 'B' && <div className="erp-row">
                     {field('dsNewCar', 'BIZ_NO', '사업자번호', { span: 4 })}
@@ -947,7 +1079,7 @@ const NewcarRequest_W = () => {
                 </div>}
             <ErpSection title="신규등록정보" className="owner-panel fixed-reg-info-section w-registration-panel" titleExtra={<>
                 <button type="button" className="btn-erp sm w-button w-button-blue" disabled={busy} onClick={() => service.SERVICE_ID ? setModal('attach') : setMessage('저장 후 첨부서류를 등록할 수 있습니다.')}>첨부서류</button>
-                <button type="button" className="btn-erp sm w-button w-button-blue" disabled={busy} onClick={() => setModal('tax')}>수수료 증빙</button>
+                <button type="button" className="btn-erp sm w-button w-button-blue" disabled={busy} onClick={() => { setMessage(''); setModal('tax'); }}>수수료 증빙</button>
             </>}><div className="erp-row">
                 {field('dsNewCar', 'NTAX_TRGET_CD', '비과세대상', { span: 6, group: 'NTTCD', after: control('dsNewCar', 'NTAX_WHO', '비과세대상자', { group: 'NTWHO', disabled: car.NTAX_TRGET_CD === '00' }) })}
                 {field('dsNewCar', 'NTAX_TRGET_GR_CD', '비과세대상등급', { span: 6, group: 'NTTGR', disabled: !gradeTargets.includes(car.NTAX_TRGET_CD),
@@ -982,9 +1114,9 @@ const NewcarRequest_W = () => {
                 const direct = directEmail[index] || !selectedDomain;
                 return <div className="erp-row" key={index}>
                     <ErpField label={label} span={12} labelWidth={null} className="w-registration-email">
-                        <input className="erp-input" name="CARP_MAIL" data-record="dsNewCar" aria-label={`${label} 아이디`} value={pieces[0]} readOnly={!canEditLimitedFields}
+                        <input autoComplete="off" className="erp-input" name="CARP_MAIL" data-record="dsNewCar" aria-label={`${label} 아이디`} value={pieces[0]} readOnly={!canEditLimitedFields}
                             onChange={event => updateEmail(index, 0, event.target.value)} />
-                        <span className="w-email-at">@</span><input className="erp-input w-email-domain" aria-label={`${label} 도메인`} value={pieces[1] || ''} readOnly={!canEditLimitedFields || !direct}
+                        <span className="w-email-at">@</span><input autoComplete="off" className="erp-input w-email-domain" aria-label={`${label} 도메인`} value={pieces[1] || ''} readOnly={!canEditLimitedFields || !direct}
                             onChange={event => {
                                 setDirectEmail(previous => previous.map((value, i) => i === index ? true : value));
                                 updateEmail(index, 1, event.target.value);
@@ -1009,7 +1141,7 @@ const NewcarRequest_W = () => {
             {branchOptions.CARP_POST_YN === 'Y' && addressFields('dsNewCar', 'CARP', '등록증 배송지')}
             <div className="erp-row">
                 <ErpField label="메모" span={12} labelWidth={null}>
-                    <textarea className="erp-input erp-textArea" aria-label="메모" name="MEMO_TX" data-record="dsNewCar" maxLength={2000} value={car.MEMO_TX || ''} readOnly={!editable} onChange={event => update('dsNewCar', 'MEMO_TX', event.target.value)} />
+                    <textarea autoComplete="off" className="erp-input erp-textArea" aria-label="메모" name="MEMO_TX" data-record="dsNewCar" maxLength={2000} value={car.MEMO_TX || ''} readOnly={!editable} onChange={event => update('dsNewCar', 'MEMO_TX', event.target.value)} />
                 </ErpField>
             </div>
             </ErpSection>
@@ -1033,12 +1165,66 @@ const NewcarRequest_W = () => {
                         defaultColDef={{ sortable: true, resizable: true, suppressMovable: true, cellClass: 'ag-center-cell', editable: false }} />
                 </div></div></ErpSection></div>}
         </div></div>
+        {modal === 'nst' && nstChoices && <div className="w-modal-backdrop"><section
+            className="w-modal w-certificate-modal" role="dialog" aria-modal="true" aria-labelledby="nst-title">
+            <header className="w-certificate-header">
+                <h3 id="nst-title">NST {nstChoices.nst} 차량제원 선택</h3>
+                <strong>총 {nstChoices.options.length}건</strong>
+                <p>차량과 일치하는 제원 한 건을 선택해 주세요. 서로 다른 값은 색으로 표시됩니다. 저장 시 선택 내역이 메모에 남습니다.</p>
+            </header>
+            <div className="w-certificate-body">
+                {nstChoices.options.map((row, index) => <section key={row.NST_SPEC_KEY}
+                    className="w-certificate-card" style={{ borderColor: pickedSpec === row.NST_SPEC_KEY ? '#32669f' : undefined }}>
+                    <h4><label><input type="radio" name="nst-spec" checked={pickedSpec === row.NST_SPEC_KEY}
+                        onChange={() => setPickedSpec(row.NST_SPEC_KEY)} /> {index + 1}. {row.CAR_NM}</label></h4>
+                    <dl className="w-certificate-fields">
+                        {Object.entries(nstFields).map(([key, label]) => {
+                            if (!nstChoices.options.some(item => item[key] != null && item[key] !== '')) return null;
+                            const differs = nstChoices.options.some(item => item[key] !== row[key]);
+                            return <div key={key} className={`w-certificate-field ${differs ? 'is-changed' : ''}`}>
+                                <dt>{label}</dt><dd className="w-certificate-value">{previewValue(key, row[key], codes)}</dd>
+                            </div>;
+                        })}
+                    </dl>
+                </section>)}
+            </div>
+            <footer className="w-bottom-actions w-certificate-footer">
+                <button type="button" className="btn-erp" disabled={!pickedSpec} onClick={() => {
+                    applyNst(nstChoices.options.find(row => row.NST_SPEC_KEY === pickedSpec), nstChoices);
+                    setMessage(''); setModal('');
+                }}>확인</button>
+                <button type="button" className="btn-erp light" onClick={() => {
+                    if (!car.NST_SPEC_KEY) setNstMessage('제원조회에서 차량제원을 선택해 주세요.');
+                    setModal('');
+                }}>취소</button>
+            </footer>
+        </section></div>}
+        {modal === 'manualCertificate' && preview && <div className="w-modal-backdrop"><form
+            className="w-modal w-certificate-modal w-tax-modal" role="dialog" aria-modal="true"
+            aria-labelledby="w-manual-title" autoComplete="off" onSubmit={submitManual}>
+            <header className="w-certificate-header"><h3 id="w-manual-title">제작증 수동입력</h3>
+                <span className="w-certificate-file">{preview.file.name}</span>
+                <p>자동으로 읽지 못했습니다. 단독 소유 제작증의 내용을 직접 입력해 주세요. 공동 소유는 담당자에게 문의해 주세요.</p>
+            </header>
+            <div className="w-certificate-body">{manualFields.map(([key, label, type = 'text', pattern]) => {
+                const value = preview.manual?.[key] || '';
+                return <label key={key} className="w-tax-field"><span>{label}</span>
+                    <input className="erp-input" name={key} type={type} pattern={pattern} required maxLength={500}
+                        placeholder={key === 'supplyAmount' ? '숫자만 입력' : key === 'ownerRegNo' ? '숫자 13자리' : ''}
+                        defaultValue={type === 'date' ? value.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3') : value} />
+                </label>;
+            })}</div>
+            <footer className="w-bottom-actions w-certificate-footer">
+                <button type="submit" className="btn-erp">비교하기</button>
+                <button type="button" className="btn-erp light" onClick={() => { setPreview(null); setModal(''); }}>취소</button>
+            </footer>
+        </form></div>}
         {modal === 'pdf' && preview && <div className="w-modal-backdrop"><section
             className={`w-modal w-certificate-modal ${compareCertificate ? 'w-certificate-compare-modal' : ''}`}
             role="dialog" aria-modal="true" aria-labelledby="w-pdf-title" aria-describedby="w-pdf-description">
             <header className="w-certificate-header"><div><span className="w-certificate-eyebrow">제작증 업로드</span>
                 <h3 id="w-pdf-title">제작증 반영 내용 확인</h3></div><span className="w-certificate-file" title={preview.file.name}>{preview.file.name}</span>
-                <p id="w-pdf-description">{submittedCertificate ? '변경될 값을 확인해 주세요. 반영을 누르면 제작증 정보가 저장됩니다.'
+                <p id="w-pdf-description">{submittedCertificate ? '현재 입력값과 제작증 값을 비교해 주세요. 반영을 누르면 제작증 정보가 저장됩니다.'
                     : '현재 입력값과 제작증 값을 비교해 주세요. 실제 저장은 저장·신청 버튼을 누를 때 진행됩니다.'}</p>
             </header>
             <div className={`w-certificate-body ${compareCertificate ? 'w-certificate-compare' : ''}`}>{[
@@ -1051,20 +1237,19 @@ const NewcarRequest_W = () => {
             ].map(group => {
                 const fieldsToApply = preview.values[group.record] || {};
                 const names = group.names.filter(name => Object.prototype.hasOwnProperty.call(fieldsToApply, name)
-                    || (compareCertificate && group.record === 'dsNewCar' && certificateReviewFields.includes(name)));
+                    || (compareCertificate && !submittedCertificate && group.record === 'dsNewCar' && certificateReviewFields.includes(name)));
                 if (!names.length) return null;
                 if (compareCertificate && !group.details) return <section key={group.title} className="w-certificate-card" aria-label={group.title}>
                     <h4>{group.title}</h4>
                     <div className="w-certificate-pair w-certificate-pair-heading"><span>현재 입력값</span><span>제작증 값</span></div>
                     <dl className="w-certificate-pairs">{names.map(name => {
-                        const label = name === 'MADE_DT' ? '제작연월일' : certificateLabels[name] || fieldLabels[name] || name;
+                        const label = certificateLabels[name] || fieldLabels[name] || name;
                         const current = data[group.record][name];
                         const incoming = fieldsToApply[name];
-                        const review = group.record === 'dsNewCar' && certificateReviewFields.includes(name);
                         const before = certificateCompareValue(name, current);
                         const after = certificateCompareValue(name, incoming);
-                        const differs = review && before && after && before !== after;
-                        const fillsBlank = review && !before && after;
+                        const differs = differences.some(item => item.record === group.record && item.name === name);
+                        const fillsBlank = !before && after && !(submittedCertificate && name === 'BUY_AMT');
                         return <div key={name} className="w-certificate-comparison-row">
                             <dt>{label}</dt>
                             <dd className="w-certificate-pair">
@@ -1073,14 +1258,7 @@ const NewcarRequest_W = () => {
                                     {name === 'REGIST_DATE' && <span className="w-certificate-previous">최초양도연월일(제작증)</span>}
                                     <span className="w-certificate-value">{previewValue(name, incoming, codes)}</span>
                                     {fillsBlank && <span className="w-certificate-previous">새로 입력</span>}
-                                    {differs && <span className="w-certificate-difference">기존 값과 다름</span>}
-                                    {differs && name !== 'CARID_NO' && <label className="w-certificate-accept">
-                                        <input type="checkbox" aria-label={`제작증 값으로 변경 - ${label}`}
-                                            checked={preview.accepted[name] === true} onChange={event => {
-                                                const checked = event.target.checked;
-                                                setPreview(previous => ({ ...previous, accepted: { ...previous.accepted, [name]: checked } }));
-                                            }} /> 이 값으로 변경
-                                    </label>}
+                                    {differs && <span className="w-certificate-difference">{name === 'BUY_AMT' ? '기존 공급가액 유지' : '기존 값과 다름'}</span>}
                                 </div>
                             </dd>
                         </div>;
@@ -1101,27 +1279,35 @@ const NewcarRequest_W = () => {
                     : <section key={group.title} className={`w-certificate-card ${group.className || ''}`} aria-label={group.title}><h4>{group.title}</h4>{fields}</section>;
             })}</div>
             <footer className="w-bottom-actions w-certificate-footer"><span>{vinMismatch ? '차대번호가 다릅니다. 차량과 제작증을 확인해 주세요.'
-                : compareCertificate ? '값이 다른 항목은 변경을 선택한 경우에만 반영됩니다.' : '파란 항목이 화면에 새로 반영됩니다.'}</span>
+                : '기존 차대번호와 공급가액은 변경되지 않습니다.'}</span>
+                {preview.manual && <button type="button" className="btn-erp light" disabled={busy}
+                    onClick={() => setModal('manualCertificate')}>수정</button>}
                 <button type="button" className="btn-erp" disabled={busy || Boolean(vinMismatch)} onClick={async () => {
-                if (submittedCertificate) { await saveSubmittedCertificate(preview.file); return; }
+                if (differences.length) {
+                    const labels = differences.map(item => item.label).join(', ');
+                    const keepAmount = differences.some(item => item.name === 'BUY_AMT') ? '기존 공급가액은 유지됩니다.\n' : '';
+                    if (!await gf.confirm(`${labels} 항목이 기존 값과 다릅니다.\n${keepAmount}${submittedCertificate ? '저장' : '반영'}하시겠습니까?`)) return;
+                }
+                if (submittedCertificate) { await saveSubmittedCertificate(preview); return; }
                 // 제작증의 대표소유자 변경도 결제정보에만 반영하고 환급계좌 예금주는 유지한다.
                 // 추출·미리보기 단계에서는 안내하지 않고 사용자가 반영한 뒤 최종 금액·소유자 구분으로 검사한다.
                 plateGuide.current.pending = true;
                 plateGuide.current.amountEdited = false;
                 setData(previous => {
-                    // 비교 대상은 빈 값만 자동 입력하고 기존 값은 담당자가 선택한 경우에만 교체한다.
+                    // 차대번호와 공급가액은 기존 값이 없을 때만 채운다.
                     const changes = Object.fromEntries(Object.entries(preview.values).map(([record, fields]) => {
-                        const accepted = compareCertificate && record === 'dsNewCar'
-                            ? Object.fromEntries(Object.entries(fields).filter(([name]) => !certificateReviewFields.includes(name)
-                                || !certificateCompareValue(name, previous[record][name]) || preview.accepted[name]))
-                            : fields;
+                        const accepted = { ...fields };
+                        if (record === 'dsNewCar') {
+                            if (certificateCompareValue('CARID_NO', previous.dsNewCar.CARID_NO)) delete accepted.CARID_NO;
+                            if (certificateCompareValue('BUY_AMT', previous.dsNewCar.BUY_AMT)) delete accepted.BUY_AMT;
+                        }
                         return [record, { ...previous[record], ...accepted }];
                     }));
                     const next = { ...previous, ...changes };
                     return { ...next, dsNewCar: applyWOwnerDefaults(previous.dsNewCar, next.dsNewCar) };
                 });
                 if (preview.values.dsOwnerInfo1) setSecondOwner(true);
-                setCertificate(preview.file); setPreview(null); setModal('');
+                setCertificate({ file: preview.file, manual: preview.manual }); setPreview(null); setModal('');
                 setConfirmedEstimate(null);
                 setMessage(`제작증을 화면에 반영했습니다. 저장·신청 시 입력정보만 저장되며 원본 PDF는 보관하지 않습니다.${preview.values.dsOwnerInfo ? ' 대표·공동소유자 비율은 직접 입력해 주세요.' : ''}`);
                 if (preview.values.dsOwnerInfo) {
@@ -1129,12 +1315,24 @@ const NewcarRequest_W = () => {
                     await gf.alert('대표소유자 비율을 입력해 주세요.');
                     focusError({ key: 'dsNewCar', name: 'RATIO_NO', message: '대표소유자 비율을 입력해 주세요.' });
                 }
-            }}>반영</button><button type="button" className="btn-erp light" onClick={() => { setPreview(null); setModal(''); }}>취소</button></footer>
+            }}>반영</button><button type="button" className="btn-erp light" disabled={busy} onClick={() => { setPreview(null); setModal(''); }}>취소</button></footer>
+        </section></div>}
+        {modal === 'requestComplete' && <div className="w-modal-backdrop"><section className="w-modal w-request-complete"
+            role="dialog" aria-modal="true" aria-labelledby="w-request-complete-title">
+            <h3 id="w-request-complete-title">신청이 완료되었습니다.</h3>
+            <p>등록 전 아래 사항이 모두 완료되어야 차량 등록이 가능합니다.</p>
+            <ul>
+                {!car.MADE_DT && <li className="w-certificate-reminder">제작증 업로드</li>}
+                {!car.REQ_CAR_NO && <li>번호 선택 (고객)</li>}
+                <li>등록비용 입금 (고객)</li>
+                <li>보험 가입 (고객)</li>
+            </ul>
+            <button type="button" className="btn-erp" autoFocus onClick={() => setModal('')}>확인</button>
         </section></div>}
         {modal === 'estimate' && estimatePreview && <div className="w-modal-backdrop"><section className="w-modal" role="dialog" aria-modal="true" aria-labelledby="w-estimate-title">
             <h3 id="w-estimate-title">예상금액 확인</h3><p>{estimatePreview.requestOnConfirm
                 ? '금액을 확인하면 이 결제정보로 신청합니다.' : '확인하면 화면에 반영되며, 저장·신청 시 결제정보에 저장됩니다.'}</p>
-            <p>사용본거지: {estimatePreview.car.BASE_ADDRESS} / 차량: {estimatePreview.car.CAR_NM}{estimatePreview.car.VH_TY_CD === '3' ? ' (다목적)' : ''}</p>
+            <p>사용본거지: {estimatePreview.car.BASE_ADDRESS} / 차량: {estimatePreview.car.CAR_NM || '-'}{estimatePreview.car.VH_TY_CD === '3' ? ' (다목적)' : ''}</p>
             <p>취득세 감면: {formatAmount(estimatePreview.acqReductionAmt)}원 / {estimatePreview.exemptionReason || '감면 없음'}</p>
             <p>공채: {estimatePreview.bondReliefReason} / 매입기준금액 {formatAmount(estimatePreview.bondBaseAmt)}원</p>
             <table className="w-payments"><thead><tr><th>항목</th><th>예상금액</th></tr></thead><tbody>
@@ -1148,6 +1346,7 @@ const NewcarRequest_W = () => {
             <header className="w-certificate-header">
                 <div><span className="w-certificate-eyebrow">증빙 정보</span><h3 id="w-tax-title">세금계산서/현금영수증 정보</h3></div>
                 <p id="w-tax-description">입력한 정보는 신청 화면에서 저장·신청할 때 함께 저장됩니다.</p>
+                {message && <p className="w-message" role="alert">{message}</p>}
             </header>
             <div className="w-certificate-body">
                 <section className="w-certificate-card w-tax-wide">
@@ -1203,17 +1402,29 @@ const NewcarRequest_W = () => {
             dsUserInfo={data.dsUserInfo} setDsCarNoDetach={updater => setData(previous => ({ ...previous, dsCarNoDetach: typeof updater === 'function' ? updater(previous.dsCarNoDetach) : updater }))}
             saveProcess={(_event, _status, _a, _b, _c, _silent, nextDetach) => save('SAVE', { ...data, dsCarNoDetach: nextDetach })}
             onClose={() => setModal('')} />}
-        {modal === 'number' && <NumberPlateModal isOpen dsService={service} dsNewCar={car} dsCarNoDetach={detach} dsUserInfo={data.dsUserInfo}
-            carIdNo={car.CARID_NO} taskCd={car.TASK_CD} onClose={() => setModal('')} onSelect={async (success, number) => {
-                if (success) {
-                    const next = { ...data, dsNewCar: { ...car, REQ_CAR_NO: number } };
-                    setData(next); await save('SAVE', next);
-                }
-                setModal('');
+        {platePopup && <Wb001PlateModal initial={platePopup} serviceId={service.SERVICE_ID}
+            phone={isNormalLease ? data.dsOwnerInfo.DEBTOR_TEL_NO : car.MPHONE_NO}
+            onClose={() => setPlatePopup(null)} onSelect={async result => {
+                setPlatePopup(null);
+                if (result.submitted) await load(service.SERVICE_ID);
+                else update('dsNewCar', 'REQ_CAR_NO', result.number);
+                setMessage('차량번호가 선택되었습니다.');
             }} />}
         {modal === 'paper' && <div className="w-modal-backdrop"><section className="w-modal" role="dialog" aria-modal="true" aria-labelledby="w-paper-title">
-            <h3 id="w-paper-title">등록증 확인</h3><iframe className="w-paper" title="자동차 등록증 PDF" src={paperUrl} />
-            <button type="button" className="btn-erp light" onClick={() => { setModal(''); setPaperUrl(''); }}>닫기</button>
+            <div className="w-bottom-actions">
+                <h3 id="w-paper-title">등록증 확인</h3>
+                <button type="button" className="btn-erp light" disabled={busy} onClick={() => showPaper(true)}>
+                    {busy ? 'TIF 변환 중…' : 'TIF 저장'}
+                </button>
+                <button type="button" className="btn-erp light" onClick={() => {
+                    const viewer = paperFrame.current?.contentWindow;
+                    if (!viewer) return gf.alert('등록증 미리보기를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.');
+                    viewer.focus();
+                    viewer.print();
+                }}>인쇄</button>
+                <button type="button" className="btn-erp light" onClick={() => { setModal(''); setPaperUrl(''); }}>닫기</button>
+            </div>
+            <iframe ref={paperFrame} className="w-paper" title="자동차 등록증 PDF" src={paperUrl} />
         </section></div>}
         <AddressSearchModal isOpen={Boolean(addressTarget)} onClose={() => setAddressTarget(null)} onSelect={selectAddress} />
     </div>;

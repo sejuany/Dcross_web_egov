@@ -156,10 +156,11 @@ final class NewcarWValidation {
         require(car, "TASK_CD", "REGIST_DATE", "NUMPLATE_GB", "BUY_AMT", "RATIO_NO",
                 "BASE_ADDRESS", "NTAX_TRGET_CD", "CARD_YN", "BOND_DC", "PAY_NM",
                 "PAY_HP_NO", "RT_BANK_CD", "RETURN_NO", "RETURN_NM");
-        // 현금·할부와 이용자명의 리스는 제작증으로 채울 대표소유자 정보의 공란을 허용한다.
+        // 현금·할부와 이용자명의 리스는 대표소유자명만 먼저 받고 등록번호와 주소는 제작증으로 보완할 수 있다.
         boolean requireOwner = !wb001Validation || normalLease;
         if (normalLease && text(car, "BASE_BRANCH_ID").isEmpty()) fail("리스사를 선택해 주세요.");
         if (requireOwner) require(car, "OWNER_NM", "ADDRESS");
+        else if (text(car, "OWNER_NM").isBlank()) fail("대표소유자명을 입력해 주세요.");
         require(car, "MPHONE_NO");
         // WB001은 서버에서 조회한 지점의 등기 사용 여부가 Y인 경우에만 배송지를 요구한다.
         if (deliveryAddressRequired) require(car, "CARP_ADDRESS");
@@ -210,7 +211,8 @@ final class NewcarWValidation {
         if (GRADE_TARGETS.contains(text(car, "NTAX_TRGET_CD"))
                 && (text(car, "NTAX_TRGET_GR_CD").isEmpty() || "0".equals(text(car, "NTAX_TRGET_GR_CD")))) fail("비과세대상등급을 선택해 주세요.");
         if (!"00".equals(text(car, "NTAX_TRGET_CD"))) require(car, "NTAX_WHO");
-        validateTaxReceipt(tax);
+        if (wb001Validation) validateRequiredTaxReceipt(tax);
+        else validateTaxReceipt(tax);
     }
 
     static void validateRegistrationMail(String mail, boolean twoRegistrationEmails) {
@@ -223,6 +225,11 @@ final class NewcarWValidation {
                 if (!address.isEmpty() && !email(address)) fail("등록증 이메일 주소를 확인해 주세요.");
             }
         } else if (mail.length() > 50 || (!mail.isEmpty() && !email(mail))) fail("등록증 이메일 주소를 확인해 주세요.");
+    }
+
+    static void validateRequiredTaxReceipt(Map<String, Object> tax) {
+        if (tax == null || text(tax, "GUBUN").isEmpty()) fail("수수료 증빙 종류를 선택해 주세요.");
+        validateTaxReceipt(tax);
     }
 
     static void validateTaxReceipt(Map<String, Object> tax) {

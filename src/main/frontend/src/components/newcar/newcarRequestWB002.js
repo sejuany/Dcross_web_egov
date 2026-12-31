@@ -1,18 +1,18 @@
 import { initialDsService, initialDsNewCar, initialOwnerInfo, initialOwnerInfo1, initialDsCarNoDetach } from './newcarInitial';
 import axios from 'axios';
 import { buildCarSpecPatch, resolveBondSearchCriteria } from '../../wa/pages/newcar/newcarCarSpec';
-import { AUTO_APPLY_EXEMPTION_TARGET_CODES, EXEMPTION_GRADE_CODES_BY_TARGET, calculateNewcarEstimate, resolveBondPreExemption } from '../../wa/pages/newcar/newcarAmountCalculator';
+import { AUTO_APPLY_EXEMPTION_TARGET_CODES, EXEMPTION_GRADE_CODES_BY_TARGET, calculateNewcarEstimate, newcarPlateFee, resolveBondPreExemption } from '../../wa/pages/newcar/newcarAmountCalculator';
 
 export const emptyTaxReceipt = {
     GUBUN: '', ETC1: 'N', REG_NO: '', NAME: '', COMPANY_NM: '', PHONE_NO: '',
     ADDR: '', ADDR_DT: '', POST_NO: '', BUSINESS_TYPE: '', INDUSTRY_TYPE: '', MAIL1: '', MAIL2: ''
 };
-export const applyWB002Charges = (car, payments, workCp = {}) => {
+export const applyWB002Charges = (car, payments, workCp = {}, requestDate) => {
     const address = String(car.BASE_ADDRESS || '').trim();
     const amounts = {
         INJI: 3000,
         STAMP: address ? (address.split(/\s+/)[0] === '인천광역시' ? 2000 : 2500) : 0,
-        TNUM: ({ F: 21400, FG: 21400, '7': 20000, '2': 7700, '2G': 7700 })[car.NUMPLATE_GB] ?? 0,
+        TNUM: newcarPlateFee('WB002', car, requestDate) ?? 0,
     };
     if (workCp?.FEE !== undefined && workCp.FEE !== null && workCp.FEE !== '') amounts.FEE = Number(workCp.FEE);
     let changed = false;
@@ -70,7 +70,7 @@ export const calculateWEstimate = async (data, codes) => {
     });
     if (result.missingRequirements.length) throw new Error(`계산 기준정보를 확인해 주세요: ${result.missingRequirements.map(value =>
         ({ 'TM_TAX rates': '유효 세율', 'bond purchase rate': '공채 매입률', 'TUSE/SBOND discount rate': '공채 할인율' }[value] || value.replace(/\([^)]*\)/g, ''))).join(', ')}`);
-    const updatedPaymentList = applyWB002Charges(newCar, result.updatedPaymentList, data.dsWorkCp);
+    const updatedPaymentList = applyWB002Charges(newCar, result.updatedPaymentList, data.dsWorkCp, data.dsService?.REQUEST_DT);
     const amounts = Object.fromEntries(updatedPaymentList.map(row => [row.PAY_KD, Number(row.PAY_AMT || 0)]));
     const totalAmt = updatedPaymentList.reduce((sum, row) => sum + (row.PAY_KD === 'ACQ' && newCar.CARD_YN === 'Y' ? 0 : Number(row.PAY_AMT || 0)), 0);
     return { ...result, fee: amounts.FEE, inji: amounts.INJI, stamp: amounts.STAMP, tnum: amounts.TNUM,

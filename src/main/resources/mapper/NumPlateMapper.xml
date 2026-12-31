@@ -453,6 +453,86 @@
 	       AND USE_YN = 'Y'
 	</select>
 
+    <!-- 한성 SP의 조회 이력과 고객의 마지막 선택 제한 시각은 접수 건 기준으로 판정한다. -->
+    <select id="lockWb001PlateRequest" resultType="map">
+        SELECT S.SERVICE_ID, S.PROC_ST, S.JUDGE_ST, S.GOVT_ID,
+               N.CARID_NO, N.REQ_CAR_NO, N.NUMPLATE_GB AS NUM_KIND, N.CAR_KD,
+               N.BUY_AMT, N.REG_GB, N.TASK_CD, N.PROC_CD, D.HOLE_YN, D.SEAL_YN,
+               D.NUMPLATE_SELECT_LIST, D.NUMPLATE_MSG_TOKEN,
+               NVL(D.NUMPLATE_SELECT_COUNT, 0) AS LOOKUPS,
+               CASE WHEN D.NUMPLATE_SELECT_TIME + 5/1440 &lt;= SYSDATE THEN 'Y' ELSE 'N' END AS EXPIRED,
+               (SELECT O.DEBTOR_GB FROM TR_OWNERINFO O
+                 WHERE O.SERVICE_ID = S.SERVICE_ID AND O.SEQ = 0) AS DEBTOR_GB
+          FROM TR_SERVICE S
+          JOIN TR_NEWCAR N ON N.SERVICE_ID = S.SERVICE_ID
+          JOIN TR_CARNO_DETACH D ON D.SERVICE_ID = S.SERVICE_ID
+         WHERE S.SERVICE_ID = #{SERVICE_ID} AND S.COMPANY_ID = 'WB001' AND S.WORK_CD = '010'
+           FOR UPDATE OF D.NUMPLATE_SELECT_LIST
+    </select>
+
+    <update id="saveWb001PlateHistory">
+        UPDATE TR_CARNO_DETACH
+           SET NUMPLATE_SELECT_LIST = #{HISTORY}
+         WHERE SERVICE_ID = #{SERVICE_ID} AND NUMPLATE_MSG_TOKEN IS NULL
+           AND LENGTHB(#{HISTORY}) &lt;= 500
+    </update>
+
+    <!-- 팝업 점유 식별자는 재고에만 기록한다. 고객 링크와 동일하게 5분 만료 정리 대상이다. -->
+    <update id="releaseWb001Popup">
+        UPDATE TM_NUMPLATE_LIST
+           SET USE_YN = 'N', APPEAR_DT = NULL, NUMPLATE_MSG_TOKEN = NULL
+         WHERE USE_YN = 'P'
+           <choose>
+               <when test="PREFIX != null">AND INSTR(NUMPLATE_MSG_TOKEN, #{PREFIX}) = 1</when>
+               <otherwise>AND NUMPLATE_MSG_TOKEN = #{TOKEN}</otherwise>
+           </choose>
+    </update>
+
+    <sql id="wb001PlateEligible">
+        P.NUM_KIND = #{NUM_KIND} AND P.ASSIGN_CD = #{ASSIGN_CD}
+        AND P.GOVT_ID = #{GOVT_ID} AND P.HOLE_YN = #{HOLE_YN} AND P.SEAL_YN = #{SEAL_YN}
+        AND P.PROC_ST IN ('M_END', 'S_REQ', 'S_ING', 'S_END') AND P.SPECIAL_YN = 'Y'
+        AND NOT EXISTS (SELECT 1 FROM TR_NEWCAR N
+                         WHERE N.REQ_CAR_NO = P.CAR_NO AND N.SERVICE_ID != #{SERVICE_ID})
+    </sql>
+
+    <update id="holdWb001Popup">
+        UPDATE TM_NUMPLATE_LIST P
+           SET USE_YN = 'P', NUMPLATE_MSG_TOKEN = #{TOKEN}, APPEAR_DT = SYSDATE
+         WHERE P.USE_YN = 'N' AND <include refid="wb001PlateEligible"/>
+           AND P.CAR_NO IN
+           <foreach collection="NUM_LIST" item="no" open="(" separator="," close=")">#{no}</foreach>
+    </update>
+
+    <select id="readWb001Popup" resultType="map">
+        SELECT P.CAR_NO,
+               CASE WHEN P.USE_YN = 'P' AND P.NUMPLATE_MSG_TOKEN = #{TOKEN}
+                          AND P.APPEAR_DT &gt; SYSDATE - 5/1440 AND <include refid="wb001PlateEligible"/>
+                    THEN '선택 가능'
+                    WHEN P.USE_YN = 'S' THEN '사용 완료'
+                    WHEN P.USE_YN = 'P' THEN '표시 중'
+                    ELSE '선택 불가' END AS STATUS
+          FROM TM_NUMPLATE_LIST P
+         WHERE P.CAR_NO IN
+         <foreach collection="NUM_LIST" item="no" open="(" separator="," close=")">#{no}</foreach>
+         ORDER BY P.CAR_NO FOR UPDATE OF P.USE_YN
+    </select>
+
+    <update id="releaseWb001Selection">
+        UPDATE TM_NUMPLATE_LIST
+           SET USE_YN = 'N', SERVICE_ID = NULL, CARID_NO = NULL, USE_DT = NULL,
+               NUMPLATE_MSG_TOKEN = NULL, APPEAR_DT = NULL, UPD_USER = #{LOGIN_ID}, UPD_DATE = SYSDATE
+         WHERE CAR_NO = #{CAR_NO} AND USE_YN = 'S' AND SERVICE_ID = #{SELECT_SERVICE_ID}
+    </update>
+
+    <update id="confirmWb001Popup">
+        UPDATE TM_NUMPLATE_LIST P
+           SET USE_YN = 'S', SERVICE_ID = #{SELECT_SERVICE_ID}, CARID_NO = #{CARID_NO},
+               UPD_USER = #{LOGIN_ID}, UPD_DATE = SYSDATE, USE_DT = SYSDATE
+         WHERE P.CAR_NO = #{CAR_NO} AND P.USE_YN = 'P' AND P.NUMPLATE_MSG_TOKEN = #{TOKEN}
+           AND P.APPEAR_DT &gt; SYSDATE - 5/1440 AND <include refid="wb001PlateEligible"/>
+    </update>
+
 	<!-- 번호판 최초조회 -->
 	<select id="selectAvailableNumplateList"
 	        parameterType="java.util.HashMap"
@@ -723,7 +803,7 @@
 	           N.CARID_NO, N.CAR_NM, N.REQ_CAR_NO,
 	           N.RETURN_NM, N.RT_BANK_CD, N.RETURN_NO, N.BOND_AMT,
 	           NVL(N.NUMPLATE_GB, D.TASK_CD) AS NUMPLATE_GB,
-	           S.LINK_ID,
+	           S.LINK_ID, S.COMPANY_ID,
 	           (SELECT MAX(P.APPEAR_DT) FROM TM_NUMPLATE_LIST P
 	             WHERE P.NUMPLATE_MSG_TOKEN = D.NUMPLATE_MSG_TOKEN) AS APPEAR_DT
 	      FROM TR_CARNO_DETACH D
@@ -742,6 +822,7 @@
 	           NVL(D.NUMPLATE_SELECT_COUNT, 0) AS NUMPLATE_SELECT_COUNT,
 	           D.NUMPLATE_SELECT_TIME,
 	           TO_CHAR(D.NUMPLATE_SELECT_TIME + (5 / 1440), 'YYYY-MM-DD HH24:MI:SS') AS EXPIRES_AT,
+	           D.NUMPLATE_SELECT_LIST,
 	           NVL(D.CUSTOMER_NM, N.OWNER_NM) AS CUSTOMER_NM,
 	           N.CARID_NO, N.CAR_NM, N.CAR_KD, N.REQ_CAR_NO,
 	           N.RETURN_NM, N.RT_BANK_CD, N.RETURN_NO, N.BOND_AMT,
@@ -839,6 +920,9 @@
 	           NUMPLATE_SELECT_TIME = #{NOW,jdbcType=TIMESTAMP}
 	     WHERE NUMPLATE_MSG_TOKEN = #{TOKEN}
 	       AND NUMPLATE_SELECT_TIME IS NULL
+	       <if test="WB001_LINK == true">
+	           AND NVL(NUMPLATE_SELECT_COUNT, 0) &lt; 2
+	       </if>
 	       AND EXISTS (
 	               SELECT 1
 	                 FROM TR_NEWCAR N
@@ -862,6 +946,9 @@
 	               AND SUBSTR(CAR_NO, 4, 1) NOT IN ('하', '허', '호')
 	               AND GOVT_ID = #{GOVT_ID}
 	               AND NUM_KIND = #{NUMPLATE_GB}
+	               <if test="COMPANY_ID == 'WB001' and NUMPLATE_SELECT_LIST != null">
+	                   AND INSTR(',' || #{NUMPLATE_SELECT_LIST} || ',', ',' || CAR_NO || ',') = 0
+	               </if>
 	               AND HOLE_YN = #{HOLE_YN}
 	               AND SEAL_YN = #{SEAL_YN}
 	               AND SPECIAL_YN = 'Y'

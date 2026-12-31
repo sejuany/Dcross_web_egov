@@ -125,7 +125,7 @@ public class NewcarOcrService {
                 Thread.currentThread().interrupt();
                 throw new BusinessException("제작증 인식이 중단되었습니다.", 503);
             }
-            if (response.statusCode() == 422) throw new BusinessException("한성 제작증 양식과 인식 결과를 확인해 주세요. 지원하지 않는 문서는 담당자에게 문의해 주세요.", 400);
+            if (response.statusCode() == 422) throw new UnreadableCertificate();
             if (response.statusCode() != 200) throw new BusinessException("OCR을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.", 503);
             byte[] json = response.body();
             if (json.length > 65536) throw new BusinessException("OCR 응답을 확인하지 못했습니다.", 502);
@@ -135,6 +135,13 @@ public class NewcarOcrService {
         } catch (IOException e) {
             logger.warn("[NewcarOCR] unavailable elapsedMs={}", (System.nanoTime() - start) / 1_000_000);
             throw new BusinessException("OCR 연결 또는 처리 시간을 확인해 주세요.", 503);
+        }
+    }
+
+    // 파일 검증 실패나 서버 장애와 OCR 인식 실패를 구분한다.
+    static class UnreadableCertificate extends BusinessException {
+        UnreadableCertificate() {
+            super("한성 제작증 양식과 인식 결과를 확인해 주세요. 지원하지 않는 문서는 담당자에게 문의해 주세요.", 400);
         }
     }
 

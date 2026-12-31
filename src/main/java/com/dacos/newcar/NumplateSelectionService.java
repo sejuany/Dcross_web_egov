@@ -384,7 +384,8 @@ public class NumplateSelectionService {
 	        sms.put("SUBJECT", "번호 선택 안내");
 	        sms.put("PAY_HP_NO", phoneNo);
 
-	        sms.put("TEXT", "WB001".equals(mService.get("COMPANY_ID"))
+	        boolean hanseong = "WB001".equals(mService.get("COMPANY_ID"));
+	        sms.put("TEXT", hanseong
 	                ? buildHanseongNumplateSelectionSmsText(serviceId, orderNo, carIdNo, url, null)
 	                : buildNumplateSelectionSmsText(orderNo, carIdNo, url, null));
 
@@ -394,7 +395,8 @@ public class NumplateSelectionService {
 	            logger.error("번호판 선택 문자 발송 제외 - 재배정 초기화/메모 저장 실패. SERVICE_ID={}", serviceId);
 	            return;
 	        }
-	        sendNumplateSmsAfterCommit(sms, serviceId);
+	        // 한성 신청 시 최초 안내만 입금 안내와 간격을 두고 발송한다.
+	        sendNumplateSmsAfterCommit(sms, serviceId, hanseong ? 5 : 0);
 			
 	    } catch (Exception e) {
 	        // 문자 발송 실패가 신규등록 신청에 영향을 주지 않도록 예외 처리
@@ -464,12 +466,12 @@ public class NumplateSelectionService {
 	    return 1;
 	}
 
-	private void sendNumplateSmsAfterCommit(Map<String, Object> sms, String serviceId) {
+	private void sendNumplateSmsAfterCommit(Map<String, Object> sms, String serviceId, int delayMinutes) {
 		Runnable send = () -> {
 			try {
 				TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 				transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-				Integer result = transaction.execute(status -> commonService.sendSms(sms));
+				Integer result = transaction.execute(status -> commonService.sendSms(sms, delayMinutes));
 				if (result == null || result < 1) {
 					logger.error("번호판 선택 문자 발송 실패. SERVICE_ID={}", serviceId);
 				}
@@ -564,13 +566,7 @@ public class NumplateSelectionService {
 
 	    param.put("LOGIN_COMPANY_ID", user.getCOMPANY_ID());
 	    if ("WB001".equals(user.getCOMPANY_ID())) {
-	        // 한성 직원은 로그인 지점에 설정된 번호판 배정코드로 조회한다.
-	        String assignCd = common.select(Map.of("COMPANY_ID", user.getCOMPANY_ID(),
-	                "BRANCH_ID", Objects.toString(user.getBRANCH_ID(), "")), "selectNumplateBranchAssignCode");
-	        if (assignCd == null || assignCd.isBlank()) {
-	            throw new BusinessException("로그인 지점에 번호판 배정코드가 설정되지 않았습니다.", 400);
-	        }
-	        param.put("ASSIGN_CD", assignCd.trim());
+	        throw new BusinessException("한성 신규등록 화면에서 번호를 조회해 주세요.", 409);
 	    }
 
 	    Map<String, Object> target = newcarMapper.getNewCarDetail(serviceId);
@@ -848,6 +844,7 @@ public class NumplateSelectionService {
 		String serviceId = Objects.toString(param.get("SERVICE_ID"), "").trim();
 		serviceAccessGuard.requireAccess(user, serviceId, ServiceAction.CHANGE_STATUS);
 		String carNo = Objects.toString(param.get("CAR_NO"), "").trim();
+		if ("WB001".equals(user.getCOMPANY_ID())) throw new BusinessException("한성 신규등록 화면에서 번호를 선택해 주세요.", 409);
 		List<String> queried = getNumplateSession(session, serviceId);
 		if (carNo.isEmpty() || queried == null || !queried.contains(carNo)) {
 			throw new BusinessException("현재 세션에서 조회하지 않은 번호판입니다.", 409);
@@ -900,6 +897,7 @@ public class NumplateSelectionService {
 	/** 고객 번호판 조회용 공개 토큰을 만들고 문자로 발송한다. 번호판 추출은 고객이 조회 버튼을 누를 때 수행한다. */
 	@Transactional
 	public Map<String, Object> sendNumplateSelectionMessage(Map<String, Object> param, UserDto user) {
+		if ("WB001".equals(user.getCOMPANY_ID())) throw new BusinessException("한성 번호선택 창에서 목록을 전송해 주세요.", 409);
 		if (!"SU".equals(user.getMEMBER_GB())) {
 			throw new BusinessException("SP 계정만 번호판 선택 문자를 발송할 수 있습니다.");
 		}
@@ -940,7 +938,7 @@ public class NumplateSelectionService {
 			sms.put("SUBJECT", "차량 번호 선택");
 			sms.put("TEXT", "안녕하세요. 폴스타 차량번호 선택을 위하여 아래 링크에서 번호판 조회 후 5분 이내에 차량 번호를 선택해 주세요.\r\n" + url + "\r\n※ 본 메시지는 자동 발송되는 발신전용 메시지입니다. 차량 등록과 관련하여 문의사항이 있으신 고객님은 담당 스페셜리스트에게 문의 부탁 드립니다. \n" + //
 							"담당 스페셜리스트 : " + Objects.toString(user.getMPHONE_NO(), ""));
-			sendNumplateSmsAfterCommit(sms, serviceId);
+			sendNumplateSmsAfterCommit(sms, serviceId, 0);
 
 			return Map.of("token", existingToken, "confirmNo", confirmNo, "carNos", carNos, "expiresInSeconds", 300, "isResend", true);
 		}
@@ -960,7 +958,7 @@ public class NumplateSelectionService {
 		sms.put("SUBJECT", "차량 번호 선택");
 		sms.put("TEXT", "안녕하세요. 폴스타 차량번호 선택을 위하여 아래 링크에서 번호판 조회 후 5분 이내에 차량 번호를 선택해 주세요.\r\n" + url + "\r\n※ 본 메시지는 자동 발송되는 발신전용 메시지입니다. 차량 등록과 관련하여 문의사항이 있으신 고객님은 담당 스페셜리스트에게 문의 부탁 드립니다. \n" + //
 						"담당 스페셜리스트 : " + Objects.toString(user.getMPHONE_NO(), ""));
-		sendNumplateSmsAfterCommit(sms, serviceId);
+		sendNumplateSmsAfterCommit(sms, serviceId, 0);
 
 		return Map.of("token", token, "confirmNo", "", "carNos", List.of(), "expiresInSeconds", 300, "isResend", false);
 	}
@@ -1163,8 +1161,11 @@ public class NumplateSelectionService {
 		}
 
 		Map<String, Object> originalAssignment = assignment;
-		// COUNT는 안 봄. 시작 시각이 없는 요청 중 UPDATE에 성공한 요청만 후보를 새로 추출한다.
-		if (Objects.toString(assignment.get("REQ_CAR_NO"), "").isBlank()
+		// 한성 고객은 재안내를 포함해 두 번만 새 번호를 뽑는다.
+		boolean hanseong = "WB001".equals(assignment.get("COMPANY_ID"));
+		if (hanseong) work = Map.of("TOKEN", normalizedToken, "NOW", work.get("NOW"), "WB001_LINK", true);
+		if ((!hanseong || getNumplateSelectCount(assignment) < 2)
+				&& Objects.toString(assignment.get("REQ_CAR_NO"), "").isBlank()
 				&& assignment.get("NUMPLATE_SELECT_TIME") == null
 				&& common.update(work, "startCustomerNumplateAccess") == 1) {
 			assignment = common.select(work, "selectCustomerNumplateAccess");
@@ -1240,7 +1241,8 @@ public class NumplateSelectionService {
 				? List.of() : common.selectList(listParam, "selectNumplateMessageList");
 		int selectCount = getNumplateSelectCount(assignment);
 		boolean canStart = Objects.toString(assignment.get("REQ_CAR_NO"), "").isBlank()
-				&& assignment.get("NUMPLATE_SELECT_TIME") == null;
+				&& assignment.get("NUMPLATE_SELECT_TIME") == null
+				&& (!"WB001".equals(assignment.get("COMPANY_ID")) || selectCount < 2);
 
 		Map<String, Object> result = new HashMap<>();
 		result.put("requiresRefundInfo", requiresRefundInfo);
@@ -1284,7 +1286,7 @@ public class NumplateSelectionService {
 		return normalized.length() >= 2 && normalized.charAt(1) == 'G';
 	}
 
-	private boolean isPremiumCorporateNumplateTarget(Map<String, Object> assignment) {
+	static boolean isPremiumCorporateNumplateTarget(Map<String, Object> assignment) {
 		Object buyAmtValue = assignment.get("BUY_AMT");
 		long buyAmt;
 		if (buyAmtValue instanceof Number) {
@@ -1321,6 +1323,8 @@ public class NumplateSelectionService {
 		return normalizedToken;
 	}
 
+	record CustomerNumplateConfirmation(String serviceId, String companyId, String carNo, boolean alreadySelected) {}
+
 	/**
 	 * 고객이 고른 번호를 확정한다.
 	 * 토큰 행을 FOR UPDATE로 잠근 뒤 선택 번호는 S(사용), 나머지는 N(미사용)으로 바꾸고
@@ -1328,7 +1332,7 @@ public class NumplateSelectionService {
 	 * 다른 번호로 다시 선택하는 요청은 거절한다.
 	 */
 	@Transactional
-	public Map<String, Object> confirmCustomerNumplateSelection(Map<String, Object> param) {
+	public CustomerNumplateConfirmation confirmCustomerNumplateSelection(Map<String, Object> param) {
 		String token;
 		try {
 			token = normalizeCustomerNumplateToken(Objects.toString(param.get("TOKEN"), ""));
@@ -1349,6 +1353,7 @@ public class NumplateSelectionService {
 		}
 		requireCustomerRefundInfo(assignment);
 		String serviceId = Objects.toString(assignment.get("SERVICE_ID"), "확인불가");
+		String companyId = Objects.toString(assignment.get("COMPANY_ID"), "");
 		int selectCount = getNumplateSelectCount(assignment);
 		Object selectedAt = assignment.get("NUMPLATE_SELECT_TIME");
 		Object appearedAt = assignment.get("APPEAR_DT");
@@ -1361,7 +1366,7 @@ public class NumplateSelectionService {
 		if (!selected.isEmpty()) {
 			if (selected.equals(carNo)) {
 				logger.info("[번호판확정] 이미 확정된 번호 재요청 - SERVICE_ID={}", serviceId);
-				return Map.of("carNo", carNo, "alreadySelected", true);
+				return new CustomerNumplateConfirmation(serviceId, companyId, carNo, true);
 			}
 			logger.warn("[번호판확정] 다른 번호로 변경 불가 - SERVICE_ID={}", serviceId);
 			throw new BusinessException("이미 다른 번호가 선택되었습니다.");
@@ -1403,7 +1408,7 @@ public class NumplateSelectionService {
 		}
 		logger.info("[번호판확정] 저장 처리 완료 - SERVICE_ID={}, 번호처리건수={}, 담당자처리건수={}, 저장건수={}",
 				serviceId, plateUpdateCount, installerUpdateCount, saveCount);
-		return Map.of("carNo", carNo, "alreadySelected", false);
+		return new CustomerNumplateConfirmation(serviceId, companyId, carNo, false);
 	}
 
 	/**
@@ -1459,8 +1464,22 @@ public class NumplateSelectionService {
 	// 번호판 상태 변경
 	public void updateNumplateUseYn(Map<String, Object> param, UserDto user) {
 		String serviceId = Objects.toString(param.get("serviceId"), "").trim();
-		serviceAccessGuard.requireAccess(user, serviceId, ServiceAction.CHANGE_STATUS);
+		Map<String, Object> service = serviceAccessGuard.requireAccess(user, serviceId, ServiceAction.CHANGE_STATUS);
 		String carNo = Objects.toString(param.get("carNo"), "").trim();
+		if ("WB001".equals(service.get("COMPANY_ID"))) {
+			new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+				Map<String, Object> key = Map.of("SERVICE_ID", serviceId);
+				NewcarWService.checkEditable(common.select(key, "selectWNewcarServiceForUpdate"));
+				Map<String, Object> row = common.select(key, "lockWb001PlateRequest");
+				if (row == null || carNo.isEmpty() || !carNo.equals(row.get("REQ_CAR_NO"))
+						|| common.update(Map.of("CAR_NO", carNo, "SELECT_SERVICE_ID", serviceId + "_S",
+								"LOGIN_ID", user.getLOGIN_ID()), "releaseWb001Selection") != 1
+						|| common.update(Map.of("SERVICE_ID", serviceId, "REQ_CAR_NO", ""), "updateReqCarNo") != 1) {
+					throw new BusinessException("신청건의 선택 번호를 해제하지 못했습니다.", 409);
+				}
+			});
+			return;
+		}
 		Map<String, Object> detail = newcarMapper.getNewCarDetail(serviceId);
 		if (detail == null || !carNo.equals(Objects.toString(detail.get("REQ_CAR_NO"), "").trim())) {
 			throw new BusinessException("신청건에 배정된 번호판이 아닙니다.", 409);

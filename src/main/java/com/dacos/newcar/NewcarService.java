@@ -2379,7 +2379,7 @@ public class NewcarService {
 	    // =========================
 	    // 실제 저장
 	    // =========================
-	    Map<String, Object> response = processNewCar(request, user, skipExcelNumplateDelivery);
+	    Map<String, Object> response = processNewCar(request, user, skipExcelNumplateDelivery, false);
 
 	    Map<String, Object> data = (Map<String, Object>) response.get("data");
 
@@ -2730,10 +2730,16 @@ public class NewcarService {
 	        // 엑셀 내부 등록과 달리 화면에서 직접 작성하는 신규 건은 본인 지점만 허용한다.
 	        validateAdminDraftChange(user, input, Objects.toString(input.get("PROC_ST"), ""));
 	    }
-	    return processNewCar(request, user, false);
+	    return processNewCar(request, user, false, false);
 	}
 
-	private Map<String, Object> processNewCar(Map<String, Object> request, UserDto user, boolean skipExcelNumplateDelivery) {
+	// 한성 신청의 제원 저장과 최종 요청만 이 경로를 사용한다. 일반 저장·삭제 권한은 그대로 유지한다.
+	Map<String, Object> processWb001Application(Map<String, Object> request, UserDto user) {
+	    return processNewCar(request, user, false, true);
+	}
+
+	private Map<String, Object> processNewCar(Map<String, Object> request, UserDto user,
+	        boolean skipExcelNumplateDelivery, boolean wb001Application) {
 	    // 성공 반환
 	    Map<String, Object> result = new HashMap<>();
 	    Map<String, Object> mNewCar = commonUtil.getMap(request, "dsNewCar");
@@ -2747,9 +2753,16 @@ public class NewcarService {
 	    Map<String, Object> persistedService = requestedServiceId.isEmpty() ? Map.of()
 	            : getServiceForDraftChange(user, requestedServiceId, ServiceAction.UPDATE_SERVICE, requestedProcSt);
 	    // 엑셀 내부 신규 등록은 기존 회사/Space 검증을 따르고, 화면 신규 작성은 위에서 검사한다.
-	    if (!persistedService.isEmpty() || "W_REQ".equals(requestedProcSt)) {
+	    if (wb001Application) {
+	        validateWb001Application(user, persistedService, requestedProcSt);
+	    } else if (!persistedService.isEmpty() || "W_REQ".equals(requestedProcSt)) {
 	        validateAdminDraftChange(user, persistedService, requestedProcSt);
 	    }
+        if ("WB001".equals(persistedService.get("COMPANY_ID"))) {
+            boolean applying = Set.of("P_REQ", "S_REQ", "S_WAIT").contains(requestedProcSt);
+            checkWb001Plate(requestedServiceId, mNewCar, applying);
+            if (applying) NewcarWValidation.validateRequiredTaxReceipt(commonUtil.getMap(request, "dsTaxReceipt"));
+        }
 	    String discountList = normalizeDiscountList(mNewCar.get("DSC_LIST"));
 
 		try {
@@ -2803,10 +2816,12 @@ public class NewcarService {
 		    String procSt = String.valueOf(mService.get("PROC_ST"));
 		    // 현재 DB 처리상태 (Update 건만 조회)
 		    String beforeProcSt = "";
+		    Map<String, Object> previousExemption = null;
 
 		    if (!commonUtil.isEmpty(serviceId)) {
 		        Map<String, Object> resultProc = common.select(input, "selectProcSt"); // 상태 조회
 		        beforeProcSt = (String) resultProc.get("PROC_ST");
+		        previousExemption = common.select(Map.of("SERVICE_ID", serviceId), "selectExemptionInfo");
 		    }
 
 		    normalizeTaxReceipt(mTaxReceipt, mNewCar, lOwnerInfoList);
@@ -2830,21 +2845,19 @@ public class NewcarService {
 			logger.info("REQUEST PROC_ST: {}", procSt);
 			logger.info("mExemption: {}", mExemption);
 			
-			if (!"W_REQ".equals(beforeProcSt) && "W_REQ".equals(procSt)) {
-			
-				// 감면서류 PDF 생성 및 병합
-				// - CREATE_YN : 감면신청서 생성 후 병합
-				// - MERGE_YN  : 감면신청서 없이 증빙서류만 병합
-			    if ("Y".equals(mExemption.get("CREATE_YN")) ||
-			    	"Y".equals(mExemption.get("MERGE_YN"))) {
-			        attachService.mergePdf(serviceId, mExemption);
-			    }
-			    // 미성년자 확인서류 PDF 병합
-			    if ("Y".equals(mExemption.get("MINOR_YN"))) {
-			        attachService.mergeMinorPdf(serviceId);
-			    }
+			boolean enteringWait = !"W_REQ".equals(beforeProcSt) && "W_REQ".equals(procSt);
+			if (enteringWait && ("Y".equals(mExemption.get("CREATE_YN")) ||
+			        "Y".equals(mExemption.get("MERGE_YN")))) {
+			    attachService.mergePdf(serviceId, mExemption);
+			} else if (previousExemption != null) {
+			    // 감면 대상, 등급, 신청인 등 PDF 입력값이 변경된 경우에만 다시 병합한다.
+			    attachService.refreshExemptionAfterSave(serviceId, previousExemption);
 			}
-			
+
+			if (enteringWait && "Y".equals(mExemption.get("MINOR_YN"))) {
+			    attachService.mergeMinorPdf(serviceId);
+			}
+
 		    // 신청 여부 확인
 		    // 신청 상태: S_WAIT(심사대기), S_REQ(심사요청), P_REQ(납부요청)
 		    boolean isRequest = "S_WAIT".equals(procSt) || "S_REQ".equals(procSt) || "P_REQ".equals(procSt);
@@ -2961,6 +2974,21 @@ public class NewcarService {
 	            && Objects.toString(user.getCOMPANY_ID(), "").toUpperCase(Locale.ROOT).contains("WA");
 	}
 
+    private void checkWb001Plate(String id, Map<String, Object> car, boolean applying) {
+        Map<String, Object> key = Map.of("SERVICE_ID", id);
+        common.select(key, "selectWNewcarServiceForUpdate");
+        Map<String, Object> current = common.select(key, "lockWb001PlateRequest");
+        if (current == null) return;
+        String selected = Objects.toString(current.get("REQ_CAR_NO"), "").trim();
+        if (car.containsKey("REQ_CAR_NO") && !selected.equals(Objects.toString(car.get("REQ_CAR_NO"), "").trim())) {
+            throw new BusinessException("차량번호가 변경되었습니다. 다시 조회해 주세요.", 409);
+        }
+        if (applying && selected.isEmpty() && current.get("NUMPLATE_MSG_TOKEN") == null
+                && !Objects.toString(current.get("NUMPLATE_SELECT_LIST"), "").isBlank()) {
+            throw new BusinessException("차량번호 조회 이력이 있습니다. 차량번호를 선택한 후 신청해 주세요.", 409);
+        }
+    }
+
 	private Map<String, Object> getServiceForDraftChange(UserDto user, String serviceId, ServiceAction action,
 	        String nextStatus) {
 	    Map<String, Object> service = serviceAccessGuard.requireAccess(user, serviceId, action);
@@ -2975,6 +3003,17 @@ public class NewcarService {
 	}
 
 	// 기존 건의 회사/지점과 처리상태는 DB의 TR_SERVICE를 기준으로 검사한다.
+	static void validateWb001Application(UserDto user, Map<String, Object> service, String nextStatus) {
+	    if (!"WB001".equals(user.getCOMPANY_ID()) || !"WB001".equals(service.get("COMPANY_ID"))
+	            || !"010".equals(service.get("WORK_CD"))) {
+	        throw new BusinessException("접근할 수 없는 신청건입니다.", 403);
+	    }
+	    NewcarWService.checkEditable(service);
+	    if (!Objects.equals(service.get("PROC_ST"), nextStatus) && !Set.of("P_REQ", "S_WAIT").contains(nextStatus)) {
+	        throw new BusinessException("신청할 수 없는 처리상태입니다.", 409);
+	    }
+	}
+
 	static void validateAdminDraftChange(UserDto user, Map<String, Object> service, String nextStatus) {
 	    boolean superAdminWaitRequest = isSuperAdminWaitRequest(user, nextStatus);
 	    if (!"CA".equals(user.getMEMBER_GB()) && !superAdminWaitRequest) return;
@@ -3242,6 +3281,10 @@ public class NewcarService {
 		    Map<String, Object> mNewCar = commonUtil.getMap(mNewCarDetail, "dsNewCar");
 		    Map<String, Object> mCarNoDetach = commonUtil.getMap(mNewCarDetail, "dsCarNoDetach");
             Map<String, Object> mTaxReceipt = commonUtil.getMap(mNewCarDetail, "dsTaxReceipt");
+            if ("WB001".equals(mService.get("COMPANY_ID"))) {
+                checkWb001Plate(serviceId, mNewCar, true);
+                NewcarWValidation.validateRequiredTaxReceipt(mTaxReceipt);
+            }
 
 		    List<Map<String, Object>> lPaymentList = commonUtil.getList(mNewCarDetail, "dsPaymentList");
 		    List<Map<String, Object>> lOwnerInfoList = prepareOwnerInfo(mNewCarDetail, "dsOwnerInfo", 0);

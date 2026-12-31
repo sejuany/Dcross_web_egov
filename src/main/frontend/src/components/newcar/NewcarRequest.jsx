@@ -16,7 +16,7 @@ import NumberPlateModal from './NumPlateSelectModal'; // 번호판 모달
 import AddressSearchModal from '../common/AddressSearchModal';  // 주소검색 모달
 import NewCarReceiptModal from './NewCarReceiptModal';	// 영수증 모달
 import BondReceiptModal from './BondReceiptModal';		// 채권 인쇄 모달
-import { calculateWBondFee, resolveBondPurchase } from '../../wa/pages/newcar/newcarAmountCalculator';
+import { calculateWBondFee, resolveBondPurchase, newcarPlateFee } from '../../wa/pages/newcar/newcarAmountCalculator';
 
 // Style
 import './NewcarRequest.css';
@@ -118,20 +118,6 @@ const COMPANY_DEFAULT = {
 			NUMPLATE_GB: '', //번호판 선택으로 둠
 			REGIST_DATE: '',
 		}
-    }
-};
-
-// 회사별 번호판 비용 설정
-// 회사코드 > 번호판종류 > 금액
-const COMPANY_NUMPLATE_PRICE = {
-
-    // 폴스타
-    WA001: {
-        DEFAULT: 0,
-		'NOT': 0,
-		'': 0,
-        '7': 31400,     // 전기
-        'F': 28600      // 필름
     }
 };
 
@@ -1202,9 +1188,9 @@ const NewcarRequest = () => {
 
 				// 번호판대(TNUM) 및 총금액 계산
 				const result = getNumplateResult(
-				    dbData.dsUserInfo?.COMPANY_ID,
+				    dbData.dsService?.COMPANY_ID || dbData.dsUserInfo?.COMPANY_ID,
 				    mappedNewCar,
-				    paymentList
+				    paymentList, dbData.dsService?.REQUEST_DT
 				);
 				
 				setDsPaymentList(result.dsPaymentList);
@@ -1275,33 +1261,10 @@ const NewcarRequest = () => {
 	// 번호판 종류에 따라 번호판대(TNUM) 금액 및 총금액 변경
 	const updateNumplateAmount = (numplateGb) => {
 
-	    const companyId = dsUserInfo.COMPANY_ID;
-
-	    const companyPrice =
-	        COMPANY_NUMPLATE_PRICE[companyId] || {};
-
-		const dbFee = dsPaymentList.find(item => item.PAY_KD === 'FEE')?.PAY_AMT;
-
-		const amount = Number(
-		    dbFee ??
-		    companyPrice[numplateGb] ??
-		    companyPrice.DEFAULT ??
-		    27500
-		);
-
-	    // 번호판대(TNUM) 금액 변경
-	    const updatedPaymentList = dsPaymentList.map(item => {
-
-	        if (item.PAY_KD === 'TNUM') {
-	            return {
-	                ...item,
-	                PRE_PAY_AMT: amount,
-	                PAY_AMT: amount
-	            };
-	        }
-
-	        return item;
-	    });
+	    const { dsPaymentList: updatedPaymentList } = getNumplateResult(
+	        dsService.COMPANY_ID || dsUserInfo.COMPANY_ID, { ...dsNewCar, NUMPLATE_GB: numplateGb },
+	        dsPaymentList, dsService.REQUEST_DT
+	    );
 
 	    setDsPaymentList(updatedPaymentList);
 
@@ -1321,24 +1284,6 @@ const NewcarRequest = () => {
 	    return paymentList.reduce(
 	        (sum, item) => sum + Number(item.PRE_PAY_AMT || 0),
 	        0
-	    );
-	};
-	
-	// 번호판 종류에 따른 번호판대(TNUM) 금액 조회
-	const getNumplateAmount = (companyId, numplateGb, paymentList) => {
-
-	    const dbAmount = paymentList.find(
-	        item => item.PAY_KD === 'TNUM'
-	    )?.PRE_PAY_AMT;
-
-	    const companyPrice =
-	        COMPANY_NUMPLATE_PRICE[companyId] || {};
-
-	    return Number(
-	        dbAmount ??
-	        companyPrice[numplateGb] ??
-	        companyPrice.DEFAULT ??
-	        27500
 	    );
 	};
 	
@@ -1457,9 +1402,9 @@ const NewcarRequest = () => {
 			// - TNUM(번호판대) 금액 반영
 			// - 총금액(TOTAL_AMT) 재계산
 			const result = getNumplateResult(
-			    dsUserInfo.COMPANY_ID,
+			    mergedService.COMPANY_ID || dsUserInfo.COMPANY_ID,
 			    mergedNewCar,
-			    paymentList
+			    paymentList, mergedService.REQUEST_DT
 			);
 			
 	        // 최종 세팅
@@ -1492,26 +1437,13 @@ const NewcarRequest = () => {
 	 * - 결제목록(PAYMENT) 갱신
 	 * - 총금액(TOTAL_AMT) 재계산
 	 */
-	const getNumplateResult = (companyId, newCar, paymentList) => {
-
-		const numplateAmt = getNumplateAmount(
-		    companyId,
-		    newCar.NUMPLATE_GB,
-		    paymentList
-		);
-
-	    const updatedPaymentList = paymentList.map(item => {
-
-	        if (item.PAY_KD === 'TNUM') {
-	            return {
-	                ...item,
-	                PRE_PAY_AMT: numplateAmt,
-	                PAY_AMT: numplateAmt
-	            };
-	        }
-
-	        return item;
-	    });
+	const getNumplateResult = (companyId, newCar, paymentList, requestDate) => {
+		const updatedPaymentList = paymentList.map(item => {
+		    if (item.PAY_KD !== 'TNUM' || item.PAY_ST === 'Y' || item.PAY_DT) return item;
+		    const fee = newcarPlateFee(companyId, newCar, requestDate, item);
+		    const amount = fee ?? Number(item.PRE_PAY_AMT ?? 27500);
+		    return { ...item, PRE_PAY_AMT: amount, PAY_AMT: amount };
+		});
 
 	    return {
 	        dsNewCar: {

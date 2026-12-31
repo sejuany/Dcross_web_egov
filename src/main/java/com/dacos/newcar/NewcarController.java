@@ -292,6 +292,10 @@ public class NewcarController {
             Map<String, Object> result = newcarPdfExtractService.extractProductionCertificate(file);
             return ResponseEntity.ok(ApiResponse.withKey("data", result));
         } catch (BusinessException e) {
+            if (e instanceof NewcarOcrService.UnreadableCertificate
+                    && "WB001".equals(AuthUtil.getLoginUser(session).getCOMPANY_ID())) {
+                return ResponseEntity.ok(Map.of("success", false, "manualEntry", true, "message", e.getMessage()));
+            }
             return ResponseEntity.ok(Map.of("success", false, "message", e.getMessage()));
         } catch (Exception e) {
             logger.warn("[NewcarController] PDF 제작증 추출 실패 type={}", e.getClass().getSimpleName());
@@ -469,6 +473,7 @@ public class NewcarController {
 	        HttpSession session) {
 	
 	    UserDto user = AuthUtil.getLoginUser(session);
+	    if ("WB001".equals(user.getCOMPANY_ID())) throw new BusinessException("한성 번호선택 창에서 목록을 전송해 주세요.", 409);
 	    int result = newcarService.sendNumplateSms(param, user);
 	
 	    return ResponseEntity.ok(ApiResponse.withKey("result", result));

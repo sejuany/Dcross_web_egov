@@ -205,7 +205,7 @@
 	        <if test="SUBJECT != null and SUBJECT != ''">
 	        #{SUBJECT},
 	        </if>
-	        SYSDATE
+	        SYSDATE <if test="DELAY_MINUTES > 0">+ #{DELAY_MINUTES} / 1440</if>
 	    )
 	</insert>
 	
@@ -229,7 +229,7 @@
 	        '0',
 	        #{TEXT},
 	        #{SUBJECT},
-	        SYSDATE
+	        SYSDATE <if test="DELAY_MINUTES > 0">+ #{DELAY_MINUTES} / 1440</if>
 	    )
 	</insert>
 	

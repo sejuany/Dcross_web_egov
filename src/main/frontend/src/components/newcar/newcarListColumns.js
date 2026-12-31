@@ -26,7 +26,7 @@ const formatAmount = (value) => {
     return numberValue.toLocaleString('ko-KR');
 };
 export const wb001StatusOptions = [
-    '저장', '등록비입금 요청', '제작증 미업로드', '등록준비 완료', '등록 중', '등록 완료',
+    '저장', '등록비입금 요청', '제작증 미업로드', '번호판 선택 요청', '등록준비 완료', '등록 중', '등록 완료',
     '채권 처리중(등록완료)', '지방세 처리중(등록완료)', '처리 완료'
 ];
 

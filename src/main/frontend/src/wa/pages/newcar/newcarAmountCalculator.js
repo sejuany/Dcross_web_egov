@@ -623,22 +623,39 @@ const applyEcoAcqTaxExemption = ({
 // 향후 신고가액/시가표준액 비교 규칙을 도입하면 이 함수와 buildNewcarEstimateKey(), 테스트를 함께 수정한다.
 const resolveTaxableStandard = (dsNewCar) => getNumber(dsNewCar.BUY_AMT);
 
-// 번호판대 계산
-// 기존 금액이 있으면 유지하고, 없으면 38,400원 적용
-const resolveNumplateAmount = (dsNewCar, paymentRows) => {
-    const existingAmount = getPaymentAmount(paymentRows, 'TNUM', 0);
+// 신규등록 TNUM. 전기차, 필름식, 페인트 순이며 신청일 기준으로 적용한다.
+const agencyPlateFees = {
+    RC012: [30700, 30000, 11000], RC016: [30700, 30000, 11000],
+    RC014: [30700, 30000, 11000], RC017: [30700, 30000, 11000],
+    RC015: [30700, 30000, 9100], RC013: [30700, 30000, 9100],
+    RC011: [38400, 35700, 11000], RC010: [36400, 34700, 11000],
+    CB029: [30000, 30000, 7700], CB007: [30700, 30000, 7700],
+    CR206: [30700, 30000, 9900], RC018: [31000, 31000, 7700]
+};
 
-    // 기존 번호판대 유지
-    if (existingAmount) {
-        return existingAmount;
+export const newcarPlateFee = (company, car, requestDate, row) => {
+    if (!agencyPlateFees[company] && !['CB045', 'CB054', 'WA001', 'WB001', 'WB002'].includes(company)) return undefined;
+    const plate = car.NUMPLATE_GB;
+    const saved = getNumber(row?.PAY_AMT) > 0 || getNumber(row?.PRE_PAY_AMT) > 0;
+    if (!plate || plate === 'NOT') return company === 'WA001' && saved ? undefined : 0;
+    const type = plate === '7' ? 0 : ['F', 'FG'].includes(plate) ? 1
+        : ['1', '1G', '2', '2G', '3', '3G'].includes(plate) ? 2 : -1;
+    if (type < 0) return undefined;
+    const date = String(requestDate || new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }))
+        .replace(/-/g, '').slice(0, 8);
+    if (company === 'WB001' && date >= '20261228') return 38400;
+    if (date < '20270101') {
+        if (company === 'WB002') return ({ F: 21400, FG: 21400, '7': 20000, '2': 7700, '2G': 7700 })[plate];
+        return company === 'WA001' && !saved ? 28000 : undefined;
     }
-
-    // 번호판 미선택
-    if (!dsNewCar.NUMPLATE_GB || dsNewCar.NUMPLATE_GB === 'NOT') {
-        return 0;
+    if (company === 'WA001' || company === 'WB002') return 38400;
+    if (company === 'CB054') return (date < '20270105' ? [25000, 21500, 11000] : [31000, 31000, 11000])[type];
+    if (company === 'CB045') {
+        const busan = String(car.BASE_ADDRESS || '').trim().startsWith('부산광역시');
+        if (date < '20270111') return (busan ? [23850, 20400, 7700] : [31700, 26800, 7700])[type];
+        return (busan ? [30600, 29600, 7700] : [38400, 35700, 7700])[type];
     }
-
-    return 38400;
+    return agencyPlateFees[company]?.[type];
 };
 
 // TM_BOND 조회 지역명과 사용본거지 주소에서 프로시저 지역명 가져옴.
@@ -862,8 +879,8 @@ export const calculateWBondFee = (bondBaseAmt, baseAddress, dsService, dsBranchL
 const resolveWBondFee = (bondBaseAmt, baseAddress, dsService, dsBranchList) => {
     if (bondBaseAmt <= 0) return 0;
     const baseBank = resolveTreasuryBank(baseAddress, '사용본거지');
-    // 대전·세종의 채권연계 제외는 사용본거지에만 적용한다.
-    if (baseBank === '하나') return 0;
+    // 사용본거지가 대전·세종이면 전시장과 관계없이 기본 수수료만 받는다.
+    if (baseBank === '하나') return 600;
 
     const companyId = String(dsService.COMPANY_ID).trim();
     const branchId = String(dsService.BRANCH_ID ?? '').trim();
@@ -1086,14 +1103,13 @@ export const calculateNewcarEstimate = ({
     // 기존 번호판대 조회
     const tnumRow = paymentRows.find(row => row.PAY_KD === 'TNUM');
 
-    // 예상금액 또는 실제금액이 있으면 기존 금액 유지
-    const keepTnum = getNumber(tnumRow?.PAY_AMT) > 0
-        || getNumber(tnumRow?.PRE_PAY_AMT) > 0;
-
-    // 총금액 계산에 사용할 번호판대
-    const tnum = keepTnum
-        ? getPaymentAmount(paymentRows, 'TNUM', 0)
-        : resolveNumplateAmount(dsNewCar, paymentRows);
+    const plateFee = newcarPlateFee(dsService.COMPANY_ID, dsNewCar, dsService.REQUEST_DT, tnumRow);
+    const keepTnum = tnumRow?.PAY_ST === 'Y' || tnumRow?.PAY_DT
+        || (plateFee !== undefined && paymentRows.some(row => row.PAY_KD === 'ACQ' && String(row.VBANK_NO ?? '').trim()))
+        || (plateFee === undefined
+            && (getNumber(tnumRow?.PAY_AMT) > 0 || getNumber(tnumRow?.PRE_PAY_AMT) > 0));
+    const tnum = keepTnum ? getPaymentAmount(paymentRows, 'TNUM', 0)
+        : plateFee ?? (!dsNewCar.NUMPLATE_GB || dsNewCar.NUMPLATE_GB === 'NOT' ? 0 : 38400);
 
     const unum = getPaymentAmount(paymentRows, 'UNUM', 0);
     const ureg = procedureRates.uregRate === null

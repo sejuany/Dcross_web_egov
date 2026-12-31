@@ -101,5 +101,9 @@ postman/collections/DcrossPushRelay.postman_collection.json
 src/main/frontend/scripts/webpackDevServer.test.cjs
 config/dcross-dev.env
 config/
+__tests__/
 report/~$27년_적용_연말작업_리스트.docx
 report/2027년_적용_연말작업_리스트.docx
+src/main/frontend/src/wa/pages/newcar/__tests__/plateFee.js
+src/main/frontend/src/wa/pages/newcar/__tests__/bondFee.js
+src/main/frontend/src/components/newcar/__tests__/NewcarRequestBondFee.jsx

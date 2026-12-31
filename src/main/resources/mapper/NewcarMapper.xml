@@ -443,6 +443,7 @@
                        WHEN TS.PROC_ST IN ('B_REQ', 'P_REQ') THEN '등록비입금 요청'
                        <!-- 한성은 입금 확인과 등록준비 완료를 처리상태 코드로 구분한다. -->
                        WHEN TS.PROC_ST = 'PREND' THEN '제작증 미업로드'
+                       WHEN TS.PROC_ST = 'P_END' AND TRIM(TN.REQ_CAR_NO) IS NULL THEN '번호판 선택 요청'
                        WHEN TS.PROC_ST = 'P_END' THEN '등록준비 완료'
                        WHEN TS.PROC_ST = 'S_REQ' THEN '등록 중'
                        WHEN TS.PROC_ST = 'S_END' THEN '등록 완료'
@@ -516,10 +517,10 @@
         ORDER BY W.REGIST_DATE ASC NULLS LAST,
                  CASE W.STATUS_LABEL
                      WHEN '저장' THEN 1 WHEN '등록비입금 요청' THEN 2
-                     WHEN '제작증 미업로드' THEN 3 WHEN '등록준비 완료' THEN 4
-                     WHEN '등록 중' THEN 5 WHEN '등록 완료' THEN 6
-                     WHEN '채권 처리중(등록완료)' THEN 7 WHEN '지방세 처리중(등록완료)' THEN 8
-                     WHEN '처리 완료' THEN 9 ELSE 10
+                     WHEN '제작증 미업로드' THEN 3 WHEN '번호판 선택 요청' THEN 4
+                     WHEN '등록준비 완료' THEN 5 WHEN '등록 중' THEN 6 WHEN '등록 완료' THEN 7
+                     WHEN '채권 처리중(등록완료)' THEN 8 WHEN '지방세 처리중(등록완료)' THEN 9
+                     WHEN '처리 완료' THEN 10 ELSE 11
                  END,
                  CASE WHEN REGEXP_LIKE(W.LINK_ID, '^[0-9]+$') THEN TO_NUMBER(W.LINK_ID) END NULLS LAST,
                  UPPER(W.LINK_ID), W.SERVICE_ID
@@ -1138,6 +1139,15 @@
 	           PKG_COMMON.FN_DECRYPT(STATUS_SMS_NO) AS STATUS_SMS_NO,
 	           RECEIVE_NM, CUSTOMER_NM, HOLE_YN, SEAL_YN, TOKEN,
 	           CONFIRM_NO, NUMPLATE_MSG_TOKEN
+               <if test="COMPANY_ID == 'WB001'">
+                 , CASE WHEN NUMPLATE_MSG_TOKEN IS NULL AND NUMPLATE_SELECT_LIST IS NOT NULL
+                        THEN 'Y' ELSE 'N' END AS SP_LOOKED_UP
+                 , CASE WHEN NUMPLATE_MSG_TOKEN IS NOT NULL AND NUMPLATE_SELECT_COUNT &gt;= 2
+                             AND NUMPLATE_SELECT_TIME IS NOT NULL
+                             AND REGEXP_COUNT(NUMPLATE_SELECT_LIST, '[^,]+') &gt;= 20
+                        THEN GREATEST(0, CEIL((NUMPLATE_SELECT_TIME + 5/1440 - SYSDATE) * 86400))
+                   END AS SP_WAIT_SECONDS
+               </if>
 	    FROM TR_CARNO_DETACH
 	    WHERE SERVICE_ID = #{SERVICE_ID}
 	</select>
@@ -1987,7 +1997,8 @@
          WHERE SERVICE_ID = #{SERVICE_ID}
     </update>
     <select id="selectWb001CertificateCarForUpdate" parameterType="map" resultType="map">
-        SELECT CARID_NO, TASK_CD, PROC_CD, PKG_COMMON.FN_DECRYPT(ADDRESS) AS ADDRESS,
+        SELECT CARID_NO, TASK_CD, PROC_CD, OWNER_NM, PKG_COMMON.FN_DECRYPT(REG_NO) AS REG_NO,
+               PKG_COMMON.FN_DECRYPT(ADDRESS) AS ADDRESS,
                CASE WHEN TRUNC(REGIST_DATE) = TRUNC(SYSDATE) THEN 'Y' ELSE 'N' END AS REGISTRATION_TODAY
           FROM TR_NEWCAR
          WHERE SERVICE_ID = #{SERVICE_ID}
@@ -2032,6 +2043,7 @@
                SELECT 1 FROM TR_NEWCAR N
                 WHERE N.SERVICE_ID = S.SERVICE_ID
                   AND TRUNC(N.REGIST_DATE) = TRUNC(SYSDATE)
+                  AND TRIM(N.REQ_CAR_NO) IS NOT NULL
            )
     </update>
 

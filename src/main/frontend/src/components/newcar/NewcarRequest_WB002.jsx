@@ -92,12 +92,12 @@ const NewcarRequest_WB002 = () => {
     useEffect(() => {
         if (!editable) return;
         setData(previous => {
-            const payments = applyWB002Charges(previous.dsNewCar, previous.dsPaymentList, previous.dsWorkCp);
+            const payments = applyWB002Charges(previous.dsNewCar, previous.dsPaymentList, previous.dsWorkCp, previous.dsService.REQUEST_DT);
             if (payments === previous.dsPaymentList) return previous;
             const total = payments.reduce((sum, row) => sum + (row.PAY_KD === 'ACQ' && previous.dsNewCar.CARD_YN === 'Y' ? 0 : Number(row.PAY_AMT || 0)), 0);
             return { ...previous, dsPaymentList: payments, dsNewCar: { ...previous.dsNewCar, TOTAL_AMT: total, PREREG_AMT: total } };
         });
-    }, [editable, car.BASE_ADDRESS, car.NUMPLATE_GB, car.CARD_YN, data.dsPaymentList, data.dsWorkCp]);
+    }, [editable, service.REQUEST_DT, car.BASE_ADDRESS, car.NUMPLATE_GB, car.CARD_YN, data.dsPaymentList, data.dsWorkCp]);
     const update = (key, name, value) => setData(previous => ({ ...previous, [key]: { ...previous[key], [name]: value,
         ...(key === 'dsNewCar' && name === 'NTAX_TRGET_CD' ? { NTAX_TRGET_GR_CD: exemptionWGrade(value, previous.dsNewCar.NTAX_TRGET_GR_CD) } : {}) } }));
 

@@ -800,6 +800,7 @@ const ExemptionWarningModal = memo(({ notice, onClose, onConfirm }) => {
     const ecoNotice = notice.type === 'eco'
         ? ECO_EXEMPTION_NOTICE_BY_CODE[notice.targetCode]
         : null;
+    const ecoReductionAmount = notice.targetCode === '15' ? '90만원' : '140만원';
 
 	const isExchange = notice.type === 'exchange'; // 교환 자동차 
 
@@ -834,14 +835,14 @@ const ExemptionWarningModal = memo(({ notice, onClose, onConfirm }) => {
                     {ecoNotice ? (
                         <>
                             <p className="wa-exemption-warning-main">
-                                해당 차량은 친환경 차량으로 취득세 90만원 감면 대상입니다.
+                                해당 차량은 친환경 차량으로 취득세 {ecoReductionAmount} 감면 대상입니다.
                                 <br />
                                 {ecoNotice.targetName} 선택 시 친환경 감면은 적용되지 않습니다.
                                 {' '}
                                 <span className="wa-exemption-warning-highlight-inline">(중복감면 불가)</span>
                             </p>
                             <div className="wa-eco-exemption-list">
-                                <div>■ 친환경 차량 – 취득세 90만원 감면</div>
+                                <div>■ 친환경 차량 – 취득세 {ecoReductionAmount} 감면</div>
                                 <div>■ {ecoNotice.benefit}</div>
                             </div>
                         </>
@@ -913,180 +914,6 @@ const ExemptionWarningModal = memo(({ notice, onClose, onConfirm }) => {
 
 ExemptionWarningModal.displayName = 'ExemptionWarningModal';
 
-// 계산 금액이 0원이어도 계산 사유가 전액면제라면 감면 카드를 표시한다.
-// const hasFullExemptionReason = (reason) => /전액\s*(?:면제|감면)/.test(String(reason ?? ''));
-
-/**
- * 상세화면의 예상납부금액 확인 버튼이 없어져 현재 사용하지 않는 결과 표시 컴포넌트다.
- * 계산 중 여부나 계산 결과가 바뀌지 않으면 React.memo가 기존 결과 DOM을 재사용한다.
- */
-/*
-const EstimateResultPanel = memo(({
-    estimating,
-    estimateSummary,
-    estimateDirty
-}) => {
-    // 결제행 복사/정렬/필터는 estimateSummary가 갱신될 때만 수행한다.
-    const displayRows = useMemo(
-        () => estimateSummary
-            ? sortPaymentRows(estimateSummary.updatedPaymentList)
-                .filter(row => PAYMENT_LABELS[row.PAY_KD])
-            : [],
-        [estimateSummary]
-    );
-    const isAcqFullyExempt = Boolean(estimateSummary)
-        && Number(estimateSummary.acqTax) === 0
-        && hasFullExemptionReason(estimateSummary.exemptionReason);
-    const isBondFullyExempt = Boolean(estimateSummary)
-        && Number(estimateSummary.bondBaseAmt) === 0
-        && (estimateSummary.bondPreExempt || hasFullExemptionReason(estimateSummary.bondReliefReason));
-    const hasSelectedAcqExemption = Boolean(estimateSummary?.exemptionName)
-        && !['', '00'].includes(String(estimateSummary?.exemptionCode ?? ''));
-    const showAcqReductionCard = Number(estimateSummary?.acqReductionAmt) > 0
-        || isAcqFullyExempt
-        || hasSelectedAcqExemption;
-    // 공채 금액이 0원이어도 조회 매입률과 감면 판단 근거를 확인할 수 있도록 항상 표시한다.
-    const showBondCalculationCard = Boolean(estimateSummary);
-    // 운영 프로시저는 실제 공채액이 감면 한도보다 작아도 정책 감면액(예: 250만원)을 먼저 설정한다.
-    const bondPolicyReductionAmt = Number(estimateSummary?.bondReductionLimit) > 0
-        ? Number(estimateSummary.bondReductionLimit)
-        : Number(estimateSummary?.bondReductionAmt);
-    const hasBondRelief = bondPolicyReductionAmt > 0 || isBondFullyExempt;
-    const bondCardTitle = isAcqFullyExempt && isBondFullyExempt && estimateSummary?.exemptionName
-        ? `공채 감면 · ${estimateSummary.exemptionName}`
-        : `공채 계산 · ${estimateSummary?.bondArea || '지역 확인'}`;
-
-    return (
-        <>
-            <div className={`wa-estimate-guide ${estimateDirty ? 'warning' : ''}`}>
-                ※ 예상납부금액 확인 버튼 클릭 후 채권/감면/취득세 선택 시 새로고침 버튼을 눌러 정보를 업데이트 해주세요.
-            </div>
-
-            {estimating && (
-                <div className="wa-estimate-progress" role="status">
-                    <LoaderCircle size={18} className="wa-spin" />
-                    예상납부금액을 계산중입니다!
-                </div>
-            )}
-
-            {estimateSummary && (
-                <div className="wa-estimate-panel">
-                    <div className="wa-estimate-total">
-                        <span>예상 납부 합계</span>
-                        <strong>{formatAmount(estimateSummary.totalAmt)} 원</strong>
-                    </div>
-
-                    {estimateSummary.isCardPay && (
-                        <div className="wa-card-tax-amount">
-                            취득세 카드납부 금액 {formatAmount(estimateSummary.acqTax)} 원
-                        </div>
-                    )}
-                    {showAcqReductionCard && (
-                        <div className={[
-                            'wa-acq-reduction',
-                            estimateSummary.exemptionApplied || isAcqFullyExempt ? 'applied' : 'review'
-                        ].join(' ')}>
-                            <div className="wa-acq-reduction-title">
-                                <span>취득세 감면 · {(estimateSummary.exemptionName ? `${estimateSummary.exemptionName}` : '')}</span>
-                                <strong>{isAcqFullyExempt
-                                    ? '전액 감면'
-                                    : (Number(estimateSummary.acqReductionAmt) > 0
-                                        ? `- ${formatAmount(estimateSummary.acqReductionAmt)} 원`
-                                        : '감면 없음')}</strong>
-                            </div>
-                            <p>
-                                감면 전 {formatAmount(estimateSummary.grossAcqTax)} 원
-                                {' / '}
-                                납부 {Number(estimateSummary.acqTax) === 0
-                                    ? '전액 감면'
-                                    : `${formatAmount(estimateSummary.acqTax)} 원`}
-                            </p>
-                            {estimateSummary.exemptionReason && <p>{estimateSummary.exemptionReason}</p>}
-                            {estimateSummary.exemptionMissingRequirements.length > 0 && (
-                                <p>확인 필요: {estimateSummary.exemptionMissingRequirements.join(', ')}</p>
-                            )}
-                        </div>
-                    )}
-
-                    {showBondCalculationCard && (
-                        <div className={[
-                            'wa-acq-reduction',
-                            hasBondRelief ? 'applied' : 'review'
-                        ].join(' ')}>
-                            <div className="wa-acq-reduction-title">
-                                <span>{bondCardTitle}</span>
-                                <strong>
-                                    {isBondFullyExempt
-                                        ? '전액 감면'
-                                        : (bondPolicyReductionAmt > 0
-                                            ? `- ${formatAmount(bondPolicyReductionAmt)} 원`
-                                            : '감면 없음')}
-                                </strong>
-                            </div>
-                            <p>
-                                {estimateSummary.bondValueType === 'RATE'
-                                    ? `과세표준 ${formatAmount(estimateSummary.taxableStandard)} 원 × 매입률 ${(estimateSummary.bondRate * 100).toLocaleString()}%`
-                                    : `공채 기준금액 ${formatAmount(estimateSummary.bondValue)} 원`}
-                                {' / '}
-                                감면 전 {formatAmount(estimateSummary.bondGrossAmt)} 원
-                            </p>
-                            <p>
-                                {estimateSummary.bondReliefReason || '공채 감면 사유 없음'}
-                                {bondPolicyReductionAmt > 0
-                                    && ` / 최종 감면액 ${formatAmount(estimateSummary.bondReductionAmt)} 원`}
-                                {' / '}
-                                최종매입금액 {Number(estimateSummary.bondBaseAmt) === 0
-                                    ? '전액 감면'
-                                    : `${formatAmount(estimateSummary.bondBaseAmt)} 원`}
-                            </p>
-                            <p>
-                                {estimateSummary.bondPreExempt
-                                    ? '전액 면제'
-                                    : (estimateSummary.bondDc === 'BUY'
-                                        ? '매입 선택'
-                                        : `매도(할인율 ${(estimateSummary.bondDiscountRate * 100).toLocaleString()}%)`)}
-                                {' / '}
-                                예상 채권 납부액 {formatAmount(estimateSummary.bond)} 원
-                            </p>
-                        </div>
-                    )}
-
-                    <table className="wa-payment-table">
-                        <thead>
-                            <tr>
-                                <th>항목</th>
-                                <th>예상금액</th>
-                                <th>상태</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {displayRows.map(row => {
-                                const isCardExcluded = estimateSummary.isCardPay && row.PAY_KD === 'ACQ';
-                                const amount = row.PAY_AMT ?? row.PRE_PAY_AMT;
-
-                                return (
-                                    <tr key={row.PAY_KD} className={isCardExcluded ? 'muted' : ''}>
-                                        <td>{PAYMENT_LABELS[row.PAY_KD]}</td>
-                                        <td>{formatAmount(amount)} 원</td>
-                                        <td>{isCardExcluded
-                                            ? '카드납부'
-                                            : Number(amount) === 0
-                                                ? '-'
-                                                : '입금대상'}</td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                </div>
-            )}
-        </>
-    );
-});
-
-EstimateResultPanel.displayName = 'EstimateResultPanel';
-*/
-
 /**
  * 환불 예금주와 계좌번호는 각각 DeferredInput의 로컬 draft를 사용한다.
  * 은행 select는 draft 컴포넌트 밖에 두어 문자 입력 시 select까지 렌더되지 않도록 한다.
@@ -1149,53 +976,6 @@ const RefundAccountFields = memo(({
 		</div>}
         {registrationAddress}
 
-        {/* 고객이 번호 선택 링크에서 환불정보를 입력하므로 이 화면의 수동 입력을 숨긴다.
-        <div className="wa-form-row">
-            <label className="wa-form-label">환불 예금주</label>
-
-            <div className="wa-form-control">
-                <DeferredInput
-                    key={`${recordKey}:RETURN_NM`}
-                    className="wa-input"
-                    name="RETURN_NM"
-                    data-type="newcar"
-                    value={returnName}
-                    onCommit={onFieldCommit}
-                    placeholder="예금주"
-                />
-            </div>
-        </div>
-
-        <div className="wa-form-row">
-            <label className="wa-form-label">환불 계좌</label>
-
-            <div className="wa-form-control">
-                <div className="wa-inline-group wa-refund-group">
-                    <CommonSelect
-                        className="wa-select"
-                        name="RT_BANK_CD"
-                        data-type="newcar"
-                        value={bankCode}
-                        options={bankOptions}
-                        onChange={onFieldChange}
-                    />
-
-                    <DeferredInput
-                        key={`${recordKey}:RETURN_NO`}
-                        className="wa-input wa-flex"
-                        name="RETURN_NO"
-                        data-type="newcar"
-                        value={returnAccount}
-                        onCommit={onFieldCommit}
-						
-						// 계좌번호는 숫자와 하이픈(-)만 입력 가능
-					    sanitizeValue={(value) => value.replace(/[^0-9-]/g, '')}
-                        placeholder="계좌번호 입력"
-                    />
-                </div>
-            </div>
-        </div>
-        */}
     </>
 ));
 
@@ -1562,93 +1342,7 @@ const NewcarInfo = ({
         codes
     });
     */
-
-    /**
-     * 계산에 필요한 서버 기준정보를 모아 calculateNewcarEstimate() 입력 객체를 만든다.
-     *
-     * 1. /car-spec: 로그인 회사별 Maker + 화면 차명으로 TR_CAR_SPEC 조회
-     * 2. /tax-info: WORK_CD=010의 현재 TM_TAX와 친환경 공통코드 조회
-     * 3. 차량제원을 dsNewCar 형식으로 매핑한 뒤 공채 사전 전액면제 여부 확인
-     * 4. 면제면 TM_BOND 조회를 생략하고 0%, 아니면 /bond-rate로 현재 요율 조회
-     *
-     * 여기서 만든 BOND_*와 TM_TAX_INFO는 계산 기준값이다. 서버 저장 컬럼을 추가하려는 경우
-     * 이 patch에 넣는 것만으로 끝내지 말고 TR_NEWCAR 매퍼의 실제 컬럼 매핑도 확인해야 한다.
-     */
-    /*
-    const getCarSpecForEstimate = async () => {
-        const carName = String(dsNewCar.CAR_NM ?? '').trim();
-        const baseAddress = String(dsNewCar.BASE_ADDRESS ?? '').trim();
-
-        if (!carName) {
-            throw new Error('차량명을 입력해주세요.');
-        }
-
-        if (!baseAddress) {
-            throw new Error('사용본거지 주소를 입력해주세요.');
-        }
-
-        // 친환경 감면 안내와 동일한 차량제원/세율정보 조회를 사용한다.
-        const { carSpecPatch, taxInfo } = await getEstimateVehicleInfo(dsNewCar);
-        const bondSearchCriteria = resolveBondSearchCriteria({
-            ...dsNewCar,
-            ...carSpecPatch
-        });
-
-        const estimateNewCar = { ...dsNewCar, ...carSpecPatch, TM_TAX_INFO: taxInfo };
-        const bondPreExemption = resolveBondPreExemption(estimateNewCar, codes);
-
-        // 비과세·1600cc 미만·친환경 지역·리스 등 전액면제는 TM_BOND를 조회하지 않는다.
-        // 조회를 생략해도 뒤 계산기가 동일한 결과 형식을 받도록 0% 응답 모양을 만들어 전달한다.
-        const bondRateRequest = bondPreExemption.exempt
-            ? Promise.resolve({
-                data: {
-                    data: {
-                        BOND_RATE: 0,
-                        AREA: bondSearchCriteria.area,
-                        BOND_GB: 'N',
-                        FULL_EXEMPT_YN: 'Y',
-                        EXEMPT_REASON: bondPreExemption.reason
-                    }
-                }
-            })
-            : axios.get('/api/newcar/bond-rate', {
-                params: {
-                    baseAddress: bondSearchCriteria.area,
-                    carGb: bondSearchCriteria.carGb,
-                    baseValue: bondSearchCriteria.baseValue
-                }
-            });
-        const bondRateResponse = await bondRateRequest;
-        const bondRateInfo = bondRateResponse.data?.data;
-
-        if (!bondRateInfo || bondRateInfo.BOND_RATE === undefined || bondRateInfo.BOND_RATE === null) {
-            throw new Error('공채 매입률 조회 결과가 없습니다.');
-        }
-
-        // 조회 기준값은 예상금액 계산에만 합치며 TR_NEWCAR 저장 필드에는 별도 매핑하지 않음.
-        const estimatePatch = {
-            ...carSpecPatch,
-            BOND_RATE: bondRateInfo.BOND_RATE,
-            BOND_AREA: bondRateInfo.AREA ?? '',
-            BOND_GB: bondRateInfo.BOND_GB ?? '',
-            BOND_FULL_EXEMPT_YN: bondRateInfo.FULL_EXEMPT_YN ?? 'N',
-            BOND_RATE_BASE1: bondRateInfo.BASE1 ?? '',
-            BOND_RATE_BASE2: bondRateInfo.BASE2 ?? '',
-            BOND_SEARCH_CAR_GB: bondSearchCriteria.carGb,
-            BOND_SEARCH_BASE_VALUE: bondSearchCriteria.baseValue,
-            TM_TAX_INFO: taxInfo
-        };
-
-        return {
-            carSpecPatch: estimatePatch,
-            newCar: {
-                ...dsNewCar,
-                ...estimatePatch
-            }
-        };
-    };
-    */
-
+  
     const handleBondSelect = (value) => {
         updateNewCar(prev => ({
             ...prev,
@@ -1737,7 +1431,7 @@ const NewcarInfo = ({
                 codes
             });
 
-            if (ecoEligible) {
+            if (ecoEligible && String(value) !== '06') {
                 setExemptionNotice({
                     type: 'eco',
                     targetCode: String(value)
@@ -1787,54 +1481,6 @@ const NewcarInfo = ({
         });
     };
 
-    /* 상세화면 계산 버튼이 없어져 현재 사용하지 않는다. 금액 재계산은 목록의 데이터 수정에서 수행한다.
-    const handleEstimateClick = async () => {
-        if (!dsNewCar.BOND_DC) {
-            await showAlert('채권 처리 방식을 선택해주세요.');
-            return;
-        }
-
-        const selectedGradeCode = String(dsNewCar.NTAX_TRGET_GR_CD ?? '');
-        const hasValidGrade = exemptionGradeOptions.some(
-            option => String(option.CODE_ID) === selectedGradeCode
-        );
-        if (!isExemptionGradeDisabled && !hasValidGrade) {
-            await showAlert('감면 등급을 선택해주세요.');
-            return;
-        }
-
-        setEstimating(true);
-
-        try {
-            // 조회 결과를 합친 newCar로 계산해야 차량제원/세율/공채요율이 한 계산에 함께 반영된다.
-            const { carSpecPatch, newCar } = await getCarSpecForEstimate();
-            const result = getEstimateResult(newCar);
-
-            // 결제항목별 PRE_PAY_AMT/PAY_AMT와 BOND.REAL_ALOAN을 state에 반영한다.
-            // 실제 DB 저장은 3단계에서 다음 버튼을 눌러 WaNewcarRequest.saveProcess()가 호출될 때 수행된다.
-            setDsPaymentList?.(result.updatedPaymentList);
-            // 조회한 차량제원과 TR_NEWCAR 저장 대상 금액 필드를 같은 시점에 반영한다.
-            // PREREG_AMT/TOTAL_AMT=합계, BOND_AMT=선택한 BUY/SELL 방식의 실제 채권 납부액이다.
-            updateNewCar(prev => ({
-                ...prev,
-                ...carSpecPatch,
-                PREREG_AMT: result.totalAmt,
-                TOTAL_AMT: result.totalAmt,
-                BOND_AMT: result.bond,
-                STANDARD_AMT: result.taxableStandard,
-                NTAX_APPLC_CD: result.ntaxApplyCode
-            }));
-            setEstimateSummary(result);
-        } catch (error) {
-            const message = error?.response?.data?.message
-                || error?.message
-                || '예상금액 기준정보 조회 중 오류가 발생했습니다.';
-            await showAlert(message);
-        } finally {
-            setEstimating(false);
-        }
-    };
-    */
 
     const handleReceiptSelect = (type) => {
         setReceiptType(type);
@@ -2082,37 +1728,7 @@ const NewcarInfo = ({
                     </div>
                 </div>
 
-                {/* 상세화면의 예상납부금액 확인과 결제정보 업데이트 버튼은 현재 사용하지 않는다.
-                    금액 재계산은 목록의 데이터 수정에서 수행한다.
-                <div className="wa-estimate-action-row">
-                    <button
-                        type="button"
-                        className="wa-check-btn"
-                        disabled={estimating}
-                        onClick={handleEstimateClick}
-                    >
-                        {estimating ? <LoaderCircle size={18} className="wa-spin" /> : <Calculator size={18} />}
-                        예상납부금액 확인
-                    </button>
 
-                    <button
-                        type="button"
-                        className="wa-refresh-btn"
-                        disabled={estimating || !estimateSummary}
-                        title="결제정보 업데이트"
-                        aria-label="결제정보 업데이트"
-                        onClick={handleEstimateClick}
-                    >
-                        <RefreshCw size={18} />
-                    </button>
-                </div>
-
-                <EstimateResultPanel
-                    estimating={estimating}
-                    estimateSummary={estimateSummary}
-                    estimateDirty={estimateDirty}
-                />
-                */}
             </section>
 
             <section className="wa-info-section wa-newcar-topic">

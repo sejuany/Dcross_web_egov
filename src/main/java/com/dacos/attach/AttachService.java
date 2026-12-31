@@ -59,7 +59,7 @@ import com.dacos.common.BusinessException;
 import com.dacos.common.CommonRepository;
 import com.dacos.common.ServiceAccessGuard;
 import com.dacos.common.ServiceAccessGuard.ServiceAction;
-import com.dacos.customer.CustomerService;
+import com.dacos.customer.mapper.CustomerMapper;
 
 import lombok.RequiredArgsConstructor;
 
@@ -84,7 +84,7 @@ public class AttachService {
             Set.of(".jpg", ".jpeg", ".png", ".webp", ".pdf");
     
     private final AttachMapper attachMapper;
-    private final CustomerService customerService;
+    private final CustomerMapper customerMapper;
     private final CommonRepository common; // DB 접근 역할
     private final ServiceAccessGuard serviceAccessGuard;
     
@@ -280,8 +280,12 @@ public class AttachService {
 	    boolean mergeExemption = "MERGE".equals(cleanGubun);
 	    boolean minorUpload = "MINOR".equals(cleanGubun);
 	    boolean minorCandidate = minorUpload || "Y".equals(duplicateMinor);
-	    boolean refreshPdf = (mergeExemption || minorCandidate)
-	            && "Y".equals(attachMapper.lockServiceForPdfRefresh(Map.of("SERVICE_ID", cleanServiceId)));
+	    // 감면서류와 서명도 같은 접수건의 PDF 갱신과 직렬화한다. 상태 조건은 미성년자 서류에만 적용한다.
+	    boolean refreshMinor = false;
+	    if (mergeExemption || minorCandidate || "SIGN".equals(cleanGubun)) {
+	        String refreshAllowed = attachMapper.lockServiceForPdfRefresh(Map.of("SERVICE_ID", cleanServiceId));
+	        refreshMinor = minorCandidate && "Y".equals(refreshAllowed);
+	    }
 	    boolean needsMinorDocs = minorCandidate && hasMinorOwner(cleanServiceId);
 	    boolean duplicateAsMinor = needsMinorDocs && !minorUpload;
 
@@ -392,10 +396,10 @@ public class AttachService {
 	        throw new BusinessException("첨부파일 저장 중 오류가 발생했습니다.", 500);
 	    }
 
-	    if (refreshPdf && mergeExemption) {
-	        mergeExemptionPdf(cleanServiceId, Map.of());
+	    if (mergeExemption) {
+	        mergeExemptionPdf(cleanServiceId, Map.of(), null);
 	    }
-	    if (refreshPdf && needsMinorDocs) {
+	    if (refreshMinor && needsMinorDocs) {
 	        mergeMinorAttachments(cleanServiceId);
 	    }
 
@@ -811,7 +815,7 @@ public class AttachService {
         param.put("TOKEN", token);
         		
         // 고객페이지
-        Map<String, Object> info = customerService.getTokenInfo(param);
+        Map<String, Object> info = customerMapper.getTokenInfo(param);
 
         if (info == null) {
             throw new BusinessException("유효하지 않은 링크입니다.");
@@ -832,19 +836,25 @@ public class AttachService {
             return;
         }
         attachMapper.lockServiceForPdfRefresh(Map.of("SERVICE_ID", serviceId));
-        mergeExemptionPdf(serviceId, exemption == null ? Map.of() : exemption);
+        mergeExemptionPdf(serviceId, exemption == null ? Map.of() : exemption, null);
     }
 
-    private void mergeExemptionPdf(String serviceId, Map<String, Object> exemption) {
+    /** 신규등록 저장 트랜잭션에서 TR_SERVICE와 소유자 정보를 갱신한 뒤 호출한다. */
+    public void refreshExemptionAfterSave(String serviceId, Map<String, Object> previousExemption) {
+        mergeExemptionPdf(serviceId, Map.of(), previousExemption);
+    }
+
+    private void mergeExemptionPdf(String serviceId, Map<String, Object> exemption,
+                                   Map<String, Object> previousExemption) {
         Map<String, Object> pdfData = common.select(Map.of("SERVICE_ID", serviceId), "selectExemptionInfo");
-        if (pdfData == null || pdfData.isEmpty()) {
+        if (pdfData == null || pdfData.isEmpty() || pdfData.equals(previousExemption)) {
             return;
         }
 
         boolean createForm = needsExemptionForm(pdfData, exemption);
         List<Map<String, Object>> attachList = getMergeAttachFiles(serviceId, "MERGE", createForm ? "SIGN" : null);
         List<Path> mergeFiles = getMergeFiles(attachList);
-        if (mergeFiles.isEmpty()) {
+        if (mergeFiles.isEmpty() || mergeFiles.size() != attachList.size()) {
             return;
         }
 
@@ -1087,6 +1097,9 @@ public class AttachService {
 	            } catch (Exception e) {
 
 	                logger.error("[PDF 병합] 제외 : {}", name, e);
+	                if (fileName.endsWith(EXEMPTION_FORM_SUFFIX) || fileName.endsWith(EXEMPTION_EVIDENCE_SUFFIX)) {
+	                    return null;
+	                }
 	            }
 	        }
 

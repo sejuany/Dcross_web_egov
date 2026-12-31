@@ -43,7 +43,7 @@ import {
 // import CarInfo from './CarInfo';
 import ConfirmInfo from './ConfirmInfo';
 import NewcarInfo from './NewcarInfo';
-import { calculateTotalFromRows, hasWaDiscountedStamp } from './newcarAmountCalculator';
+import { calculateTotalFromRows, hasWaDiscountedStamp, newcarPlateFee } from './newcarAmountCalculator';
 import { REQUEST_STEPS, getAdjacentRequestStep, isRequestApplicant, canEditOtherBranchRequest, isDealCompany } from './requestSteps';
 import OwnerNormal from './owner/OwnerNormal';
 import OwnerLease from './owner/OwnerLease';
@@ -105,19 +105,6 @@ const COMPANY_DEFAULT = {
             REGIST_DATE: ''
         }
     }
-};
-
-// 회사별 번호판 비용
-const COMPANY_NUMPLATE_PRICE = {
-
-	WA001: {
-	    DEFAULT: 0,
-	    'NOT': 0,
-	    '': 0,
-	    '7': 38400,
-	    'F': 38400
-	},
-	
 };
 
 const isEmptyRequiredValue = (value) => (
@@ -341,55 +328,20 @@ const paymentColumnDefs = [
 ];
 
 
-// 번호판 종류에 따른 번호판대(TNUM) 금액 조회
-const getNumplateAmount = (companyId, numplateGb) => {
-
-    const companyPrice = COMPANY_NUMPLATE_PRICE[companyId];
-
-    // 지정되지 않은 경우 38400원
-    if (!companyPrice) {
-        return 38400;
-    }
-
-    return Number(
-        companyPrice[numplateGb]
-        ?? companyPrice.DEFAULT
-        ?? 38400
-    );
-};
-
 /**
  * 번호판 종류에 따른 번호판대와 총액을 계산한다.
  * 서버에서 받은 납부목록의 TNUM 행을 갱신하고, 변경된 목록을 기준으로
  * calculateTotalFromRows()를 호출하여 TR_NEWCAR.TOTAL_AMT에 대응하는 값을 만든다.
  */
-const getNumplateResult = (companyId, newCar, paymentList) => {
-
-	const numplateAmt = getNumplateAmount(
-	    companyId,
-	    newCar.NUMPLATE_GB
-	);
-
+const getNumplateResult = (companyId, newCar, paymentList, requestDate) => {
 	const dsPaymentList = paymentList.map(item => {
-
-	    if (item.PAY_KD !== 'TNUM') {
-	        return item;
-	    }
-
-	    // 폴스타 기존 번호판대 유지
-	    if (companyId === 'WA001'
-	        && (Number(item.PAY_AMT) > 0
-	            || Number(item.PRE_PAY_AMT) > 0)) {
-	        return item;
-	    }
-
-	    return {
-	        ...item,
-	        PRE_PAY_AMT: numplateAmt,
-	        PAY_AMT: numplateAmt
-	    };
+	    if (item.PAY_KD !== 'TNUM' || item.PAY_ST === 'Y' || item.PAY_DT) return item;
+	    const fee = newcarPlateFee(companyId, newCar, requestDate, item);
+	    if (fee === undefined && companyId === 'WA001') return item;
+	    const amount = fee ?? 38400;
+	    return { ...item, PRE_PAY_AMT: amount, PAY_AMT: amount };
 	});
-	
+
     return {
         dsNewCar: {
             ...newCar,
@@ -1691,9 +1643,9 @@ const WaNewcarRequest = ({
 
 				// 번호판대(TNUM) 및 총금액 계산
 				const result = getNumplateResult(
-				    dbData.dsUserInfo?.COMPANY_ID,
+				    dbData.dsService?.COMPANY_ID || dbData.dsUserInfo?.COMPANY_ID,
 				    mappedNewCar,
-				    paymentList
+				    paymentList, dbData.dsService?.REQUEST_DT
 				);
 				
 
@@ -2089,9 +2041,9 @@ const WaNewcarRequest = ({
 			// - TNUM(번호판대) 금액 반영
 			// - 총금액(TOTAL_AMT) 재계산
 			const result = getNumplateResult(
-			    dsUserInfo.COMPANY_ID,
+			    mergedService.COMPANY_ID || dsUserInfo.COMPANY_ID,
 			    mergedNewCar,
-			    paymentList
+			    paymentList, mergedService.REQUEST_DT
 			);
 			
 	        // 최종 세팅

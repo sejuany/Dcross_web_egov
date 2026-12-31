@@ -35,20 +35,17 @@ public class NumplateActionService {
     private static final byte[] PNG_MAGIC = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
     private final CommonRepository common;
     private final NumplateSelectionService selection;
+    private final NewcarService newcarService;
     private final TransactionTemplate transaction;
     private final TelegramService telegramService;
     private Path reportDir = defaultReportDir();
 
     public NumplateActionService(CommonRepository common, NumplateSelectionService selection,
-            PlatformTransactionManager transactionManager) {
-        this(common, selection, transactionManager, null);
-    }
-
-    @Autowired
-    public NumplateActionService(CommonRepository common, NumplateSelectionService selection,
-            PlatformTransactionManager transactionManager, @Autowired(required = false) TelegramService telegramService) {
+            NewcarService newcarService, PlatformTransactionManager transactionManager,
+            @Autowired(required = false) TelegramService telegramService) {
         this.common = common;
         this.selection = selection;
+        this.newcarService = newcarService;
         this.telegramService = telegramService;
         this.transaction = new TransactionTemplate(transactionManager);
         this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -241,16 +238,23 @@ public class NumplateActionService {
         // 같은 요청 ID로 확정 요청과 처리 결과를 연결해 한 번의 확정 시도를 추적한다.
         String requestId = UUID.randomUUID().toString();
         record(param, "CONFIRM_REQUEST", requestId, "");
+        NumplateSelectionService.CustomerNumplateConfirmation result;
         try {
-            Map<String, Object> result = selection.confirmCustomerNumplateSelection(param);
-            record(param, "CONFIRM_SUCCESS", requestId,
-                    Boolean.TRUE.equals(result.get("alreadySelected")) ? "ALREADY_SELECTED" : "SAVED");
-            return result;
+            result = selection.confirmCustomerNumplateSelection(param);
         } catch (RuntimeException e) {
             record(param, "CONFIRM_FAILURE", requestId,
                     e instanceof BusinessException ? e.getMessage() : e.getClass().getSimpleName());
             throw e;
         }
+        record(param, "CONFIRM_SUCCESS", requestId, result.alreadySelected() ? "ALREADY_SELECTED" : "SAVED");
+        if ("WB001".equals(result.companyId())) {
+            try {
+                newcarService.requestHanseongRegistrationToday(result.serviceId(), "CUSTOMER");
+            } catch (RuntimeException e) {
+                logger.error("[한성 번호판확정] 당일 심사요청 실패 - serviceId={}", result.serviceId(), e);
+            }
+        }
+        return Map.of("carNo", result.carNo(), "alreadySelected", result.alreadySelected());
     }
 
     private String normalizeToken(Object rawToken) {

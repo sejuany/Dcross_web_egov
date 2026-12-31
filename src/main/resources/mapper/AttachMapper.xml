@@ -90,6 +90,7 @@
                 ) AS SIGN_DT,
                 TN.NTAX_TRGET_CD,
                 TN.NTAX_TRGET_GR_CD,
+                TN.NTAX_APPLC_CD,
                 (SELECT MAX(C.CODE_NM) FROM TM_CODE C
                   WHERE C.GROUP_ID = 'NTTCD' AND C.CODE_ID = TN.NTAX_TRGET_CD
                     AND C.USE_YN = 'Y') AS REASON,
@@ -99,11 +100,13 @@
                 pkg_common.fn_decrypt(DEBTOR_ADDR) AS DEBTOR_ADDR,
                 pkg_common.fn_decrypt(DEBTOR_ADDR_DT) AS DEBTOR_ADDR_DT,
                 pkg_common.fn_decrypt(DSIGN_HP_NO) AS DEBTOR_TEL 
-          FROM TR_SERVICE TS, TR_NEWCAR TN, TR_OWNERINFO TOI
-         WHERE TS.SERVICE_ID = TN.SERVICE_ID
-           AND TS.SERVICE_ID = TOI.SERVICE_ID
-		   AND TS.SERVICE_ID = #{SERVICE_ID}
-		   AND TOI.SEQ = '0'
+          FROM TR_SERVICE TS
+          JOIN TR_NEWCAR TN ON TN.SERVICE_ID = TS.SERVICE_ID
+          LEFT JOIN TR_OWNERINFO TOI ON TOI.SERVICE_ID = TS.SERVICE_ID AND TOI.SEQ = '0'
+         WHERE TS.SERVICE_ID = #{SERVICE_ID}
+           AND EXISTS (SELECT 1 FROM TR_ATTACH_FILE AF
+                        WHERE AF.SERVICE_ID = TS.SERVICE_ID
+                          AND AF.GUBUN IN ('MERGE', 'SIGN'))
     </select>
     
 	<!-- ============================================================ -->

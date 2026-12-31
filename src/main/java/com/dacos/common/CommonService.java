@@ -32,6 +32,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import com.dacos.attach.AttachService;
 import com.dacos.common.mapper.CommonMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -48,10 +49,14 @@ public class CommonService {
     private final CommonMapper commonMapper;
 	private final ObjectMapper objectMapper;
 
-    public CommonService(CommonRepository common, CommonMapper commonMapper, ObjectMapper objectMapper) {
+    private final AttachService attachService;
+
+    public CommonService(CommonRepository common, CommonMapper commonMapper, ObjectMapper objectMapper,
+                         AttachService attachService) {
         this.common = common;
         this.commonMapper = commonMapper;
         this.objectMapper = objectMapper;
+        this.attachService = attachService;
     }
 	
     boolean gbED = true;
@@ -64,15 +69,19 @@ public class CommonService {
     private static final String ALGORITHM = "AES/CBC/PKCS5Padding";
 
     public int sendSms(Map<String, Object> param) {
-        return enqueueSms(param, "18440801");
+        return sendSms(param, 0);
+    }
+
+    public int sendSms(Map<String, Object> param, int delayMinutes) {
+        return enqueueSms(param, "18440801", delayMinutes);
     }
 
     /** 번호 선택 회신을 받는 기존 발신번호는 일반 안내 문자와 다르다. */
     public int sendNumPlateSelectionSms(Map<String, Object> param) {
-        return enqueueSms(param, "16886112");
+        return enqueueSms(param, "16886112", 0);
     }
 
-    private int enqueueSms(Map<String, Object> param, String callback) {
+    private int enqueueSms(Map<String, Object> param, String callback, int delayMinutes) {
         Map<String, Object> smsParam = new HashMap<>();
 
         if (param != null) {
@@ -99,6 +108,7 @@ public class CommonService {
         smsParam.put("TEXT", text);
         smsParam.put("MSG_TYPE", msgType);
         smsParam.put("CALLBACK", callback);
+        smsParam.put("DELAY_MINUTES", delayMinutes);
         
         if (!"10.109.111.40".equals(getServerAddress("IP"))) {
         	// 개발에선 문자가 안나가니 운영에 넣어보기
@@ -145,7 +155,12 @@ public class CommonService {
     		dsignParam.put("DSIGN_TX", "");
     	}
     	
-    	return common.insert(dsignParam, "insertDsign"); 	
+        int inserted = common.insert(dsignParam, "insertDsign");
+        if (inserted > 0 && "END".equals(dsignParam.get("DSIGN_ST"))) {
+            // 서명 이미지 업로드 후 완료 이력의 서명일자까지 반영한다.
+            attachService.mergePdf((String) dsignParam.get("SERVICE_ID"), Map.of());
+        }
+        return inserted;
     }
     
     private String firstNonBlank(Map<String, Object> param, String... keys) {
